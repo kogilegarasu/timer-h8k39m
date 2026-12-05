@@ -1,0 +1,2280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>砂時計 — カスタムタイマー</title>
+
+  <!-- PWA / ホーム画面アプリ化用メタタグ -->
+  <meta name="application-name" content="砂時計タイマー" />
+  <meta name="apple-mobile-web-app-title" content="砂時計タイマー" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta id="themeColorMeta" name="theme-color" content="#071630" />
+
+  <!-- インラインデータURIによるアイコンとManifest -->
+  <link id="appleTouchIcon" rel="apple-touch-icon" href="" />
+  <link id="appIconLink" rel="icon" type="image/svg+xml" href="" />
+  <link id="manifestLink" rel="manifest" href="" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* システム明朝体とクリーンな数字フォント（完全オフライン動作保証） */
+    body {
+      font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', Georgia, serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      overflow-x: hidden;
+    }
+
+    .font-num {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .font-ui {
+      font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, sans-serif;
+    }
+
+    /* 背景グラデーションの滑らかな変化 */
+    #appBg {
+      transition: background 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 完了時の静かな呼吸アニメーション */
+    @keyframes sacred-breathe {
+      0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+        filter: drop-shadow(0 0 12px rgba(186, 230, 253, 0.45));
+      }
+      50% {
+        opacity: 0.85;
+        transform: scale(1.03);
+        filter: drop-shadow(0 0 28px rgba(224, 242, 254, 0.85));
+      }
+    }
+
+    .animate-sacred-breathe {
+      animation: sacred-breathe 2.8s ease-in-out infinite;
+    }
+
+    /* ガラスモーフィズムパネル */
+    .glass-panel {
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    /* カスタムスクロールバー（設定モーダル内） */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 9999px;
+    }
+
+    /* カラーピッカーの見た目調整 */
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      padding: 0;
+      background: none;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    input[type="color"]::-webkit-color-swatch {
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 0.65rem;
+    }
+  </style>
+</head>
+<body class="min-h-[100dvh] w-full text-slate-50 antialiased">
+  <!-- 背景レイヤー -->
+  <div
+    id="appBg"
+    class="fixed inset-0 -z-20"
+    style="background: radial-gradient(circle at 50% 34%, #113264 0%, #071630 56%, #020712 100%);"
+  ></div>
+
+  <!-- 浮遊光パーティクル背景 -->
+  <canvas id="ambientCanvas" class="fixed inset-0 -z-10 pointer-events-none w-full h-full"></canvas>
+
+  <!-- メインコンテナ -->
+  <main
+    id="mainContainer"
+    class="min-h-[100dvh] w-full max-w-md mx-auto px-4 py-3 sm:py-5 flex flex-col items-center justify-between gap-2 transition-all duration-300"
+  >
+    <!-- 上部ツールバー（通常モード時表示） -->
+    <header id="topHeader" class="w-full flex items-center justify-between gap-2 pt-0.5">
+      <!-- ミニ表示モード切替ボタン -->
+      <button
+        id="enterMiniBtn"
+        type="button"
+        title="砂時計と残り時間だけのコンパクト表示に切り替えます"
+        class="font-ui flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] active:scale-95 border border-white/15 text-slate-100/90 text-xs transition-all duration-200 glass-panel cursor-pointer"
+      >
+        <svg class="w-3.5 h-3.5 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="4 14 10 14 10 20"></polyline>
+          <polyline points="20 10 14 10 14 4"></polyline>
+          <line x1="14" y1="10" x2="21" y2="3"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+        <span>ミニ表示</span>
+      </button>
+
+      <!-- 現在の時間バッジ -->
+      <div
+        id="currentConfigBadge"
+        class="font-ui text-xs text-slate-200/85 tracking-wider truncate px-2"
+      >
+        5分
+      </div>
+
+      <!-- カスタマイズ / 設定ボタン -->
+      <button
+        id="openSettingsBtn"
+        type="button"
+        aria-label="設定・色変更を開く"
+        class="font-ui flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.1] hover:bg-white/[0.18] active:scale-95 border border-white/25 text-white text-xs font-medium shadow-sm transition-all duration-200 glass-panel cursor-pointer"
+      >
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>設定・色変更</span>
+      </button>
+    </header>
+
+    <!-- ミニ表示モード専用の控えめな上部バー（通常時は非表示） -->
+    <div id="miniTopBar" class="hidden w-full flex items-center justify-end pt-0.5">
+      <button
+        id="exitMiniBtn"
+        type="button"
+        title="通常表示に戻す"
+        class="font-ui flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-slate-100/85 text-[11px] transition-all glass-panel cursor-pointer"
+      >
+        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <polyline points="9 21 3 21 3 15"></polyline>
+          <line x1="21" y1="3" x2="14" y2="10"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+        <span>戻す</span>
+      </button>
+    </div>
+
+    <!-- 中央：砂時計キャンバスエリア（タップでも開始/一時停止可能） -->
+    <section
+      id="hourglassSection"
+      aria-label="砂時計ビジュアル"
+      class="relative w-full flex-1 min-h-[210px] flex items-center justify-center my-0.5 cursor-pointer"
+      title="タップで開始・一時停止"
+    >
+      <div
+        id="canvasWrapper"
+        class="w-[230px] sm:w-[260px] h-[305px] sm:h-[345px] relative flex items-center justify-center transition-all duration-300"
+      >
+        <canvas id="hourglassCanvas" class="w-full h-full block"></canvas>
+      </div>
+    </section>
+
+    <!-- カウントダウン表示（数字のみ） ＆ メイン操作ボタン -->
+    <section id="controlSection" class="w-full flex flex-col items-center gap-3">
+      <div aria-live="polite" class="flex flex-col items-center text-center">
+        <div
+          id="timeDisplay"
+          class="font-num text-4xl sm:text-5xl font-extralight tracking-[0.08em] text-white drop-shadow-[0_0_16px_rgba(125,211,252,0.3)] transition-all"
+        >
+          05:00
+        </div>
+      </div>
+
+      <!-- スタート・一時停止 ＆ リセット -->
+      <div id="mainButtonsRow" class="w-full max-w-[290px] flex items-center justify-center gap-2.5">
+        <button
+          id="toggleBtn"
+          type="button"
+          class="flex-1 py-2.5 sm:py-3 px-5 rounded-2xl bg-sky-500/80 hover:bg-sky-400/90 active:scale-[0.98] text-white font-normal text-sm sm:text-base tracking-[0.16em] border border-white/30 shadow-[0_4px_20px_rgba(14,165,233,0.28)] transition-all duration-200 cursor-pointer"
+        >
+          スタート
+        </button>
+
+        <button
+          id="resetBtn"
+          type="button"
+          class="py-2.5 sm:py-3 px-4 sm:px-5 rounded-2xl bg-white/[0.08] hover:bg-white/[0.15] active:scale-[0.98] text-slate-100/90 font-normal text-sm sm:text-base tracking-[0.12em] border border-white/15 transition-all duration-200 cursor-pointer"
+        >
+          リセット
+        </button>
+      </div>
+    </section>
+
+    <!-- 下部：記録トラッカー（初期7枠／枠数0やミニ表示時は非表示） -->
+    <section
+      id="trackerSection"
+      aria-label="記録トラッカー"
+      class="w-full max-w-[350px] rounded-2xl bg-white/[0.05] border border-white/15 px-3.5 py-2.5 glass-panel"
+    >
+      <div class="flex items-center justify-end mb-2">
+        <button
+          id="resetTrackerBtn"
+          type="button"
+          class="font-ui text-[11px] text-slate-300/70 hover:text-white underline underline-offset-2 transition-colors cursor-pointer px-1"
+        >
+          記録クリア
+        </button>
+      </div>
+
+      <!-- 動的生成される記録バッジ一覧 -->
+      <div id="trackerGrid" class="grid grid-cols-4 gap-1.5"></div>
+    </section>
+  </main>
+
+  <!-- カスタマイズ設定モーダル -->
+  <div
+    id="settingsModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="settingsModalTitle"
+    class="font-ui fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4 transition-opacity"
+  >
+    <div
+      class="w-full max-w-md max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-slate-900/95 border border-white/20 text-slate-100 shadow-2xl overflow-hidden"
+    >
+      <!-- モーダルヘッダー -->
+      <div class="flex items-center justify-between px-5 py-4 border-b border-white/10">
+        <h2 id="settingsModalTitle" class="text-base font-medium tracking-wider text-white flex items-center gap-2">
+          <span>✦ 設定・カスタマイズ</span>
+        </h2>
+        <button
+          id="closeSettingsBtn"
+          type="button"
+          aria-label="閉じる"
+          class="p-2 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 transition-colors cursor-pointer"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <!-- スクロール可能な設定コンテンツ -->
+      <div class="p-5 overflow-y-auto custom-scroll space-y-6">
+        
+        <!-- 1. 時間の自由設定 -->
+        <section class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-medium tracking-wider text-sky-200">1. 時間の自由設定（分・秒）</label>
+            <span id="settingDurationPreview" class="font-num text-xs text-slate-300">現在: 5分</span>
+          </div>
+
+          <div class="grid grid-cols-6 gap-1.5">
+            <button type="button" data-min="1" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">1分</button>
+            <button type="button" data-min="3" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">3分</button>
+            <button type="button" data-min="5" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">5分</button>
+            <button type="button" data-min="10" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">10分</button>
+            <button type="button" data-min="15" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">15分</button>
+            <button type="button" data-min="30" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">30分</button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <!-- 分の自由調整 -->
+            <div class="flex flex-col gap-1.5 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10">
+              <span class="text-[11px] text-slate-300 text-center">分（0〜60）</span>
+              <div class="flex items-center justify-center gap-1.5">
+                <button
+                  id="decMinBtn"
+                  type="button"
+                  aria-label="1分減らす"
+                  class="w-8 h-9 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-base font-medium cursor-pointer"
+                >−</button>
+                <input
+                  id="customMinInput"
+                  type="number"
+                  min="0"
+                  max="60"
+                  value="5"
+                  class="font-num w-14 h-9 text-center rounded-xl bg-slate-800 border border-white/20 text-white text-sm focus:outline-none focus:border-sky-400"
+                />
+                <button
+                  id="incMinBtn"
+                  type="button"
+                  aria-label="1分増やす"
+                  class="w-8 h-9 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-base font-medium cursor-pointer"
+                >＋</button>
+              </div>
+            </div>
+
+            <!-- 秒の自由調整 -->
+            <div class="flex flex-col gap-1.5 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10">
+              <span class="text-[11px] text-slate-300 text-center">秒（0〜59）</span>
+              <div class="flex items-center justify-center gap-1.5">
+                <button
+                  id="decSecBtn"
+                  type="button"
+                  aria-label="1秒減らす"
+                  class="w-8 h-9 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-base font-medium cursor-pointer"
+                >−</button>
+                <input
+                  id="customSecInput"
+                  type="number"
+                  min="0"
+                  max="59"
+                  value="0"
+                  class="font-num w-14 h-9 text-center rounded-xl bg-slate-800 border border-white/20 text-white text-sm focus:outline-none focus:border-sky-400"
+                />
+                <button
+                  id="incSecBtn"
+                  type="button"
+                  aria-label="1秒増やす"
+                  class="w-8 h-9 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-base font-medium cursor-pointer"
+                >＋</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 砂と背景の色・質感 -->
+        <section class="space-y-3">
+          <label class="block text-xs font-medium tracking-wider text-sky-200">2. 砂と背景の色・質感</label>
+
+          <!-- 6種類のカラープリセット -->
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-color-preset="deepSea" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
+              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #38bdf8, #071630);"></span>
+              <span class="text-[11px] truncate">深海ブルー</span>
+            </button>
+            <button type="button" data-color-preset="moonAqua" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
+              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #2dd4bf, #092532);"></span>
+              <span class="text-[11px] truncate">月光アクア</span>
+            </button>
+            <button type="button" data-color-preset="starIndigo" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
+              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #818cf8, #100c2e);"></span>
+              <span class="text-[11px] truncate">星空インディゴ</span>
+            </button>
+            <button type="button" data-color-preset="forestEmerald" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
+              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #34d399, #06241b);"></span>
+              <span class="text-[11px] truncate">森林エメラルド</span>
+            </button>
+            <button type="button" data-color-preset="sakuraAmethyst" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
+              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #e879f9, #230c2b);"></span>
+              <span class="text-[11px] truncate">桜アメジスト</span>
+            </button>
+            <button type="button" data-color-preset="goldenSunset" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
+              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #fbbf24, #261607);"></span>
+              <span class="text-[11px] truncate">黄金サンセット</span>
+            </button>
+          </div>
+
+          <!-- 自由カラーピッカー -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <label class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10 cursor-pointer">
+              <span class="text-xs text-slate-200">砂の色（自由）</span>
+              <input id="sandColorPicker" type="color" value="#38bdf8" class="w-9 h-7 cursor-pointer" />
+            </label>
+            <label class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10 cursor-pointer">
+              <span class="text-xs text-slate-200">背景色（自由）</span>
+              <input id="bgColorPicker" type="color" value="#071630" class="w-9 h-7 cursor-pointer" />
+            </label>
+          </div>
+
+          <!-- 砂の質感切替 -->
+          <div class="grid grid-cols-3 gap-2 pt-0.5">
+            <button
+              type="button"
+              data-texture="luminous"
+              class="texture-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 transition-all cursor-pointer"
+            >
+              <span class="text-base">✦</span>
+              <span class="text-[11px] font-medium">きらめく光の砂</span>
+            </button>
+            <button
+              type="button"
+              data-texture="silky"
+              class="texture-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 transition-all cursor-pointer"
+            >
+              <span class="text-base">沙</span>
+              <span class="text-[11px] font-medium">さらさら細砂</span>
+            </button>
+            <button
+              type="button"
+              data-texture="crystal"
+              class="texture-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 transition-all cursor-pointer"
+            >
+              <span class="text-base">❖</span>
+              <span class="text-[11px] font-medium">大粒クリスタル</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 3. 終了時の音色・音声 -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-medium tracking-wider text-sky-200">3. 終了時の音色・音声</label>
+            <button
+              id="testSoundBtn"
+              type="button"
+              class="flex items-center gap-1 px-3 py-1 rounded-full bg-sky-500/25 hover:bg-sky-500/40 active:scale-95 border border-sky-300/35 text-sky-100 text-[11px] transition-all cursor-pointer"
+            >
+              <span>♪ 試し聴き</span>
+            </button>
+          </div>
+
+          <!-- 6種類の終了音・音声モード -->
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-sound="crystalBowl"
+              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
+            >
+              <div class="text-xs font-medium text-white">クリスタルボウル</div>
+              <div class="text-[10px] text-slate-300/75 mt-0.5">528Hz基音の倍音ベル</div>
+            </button>
+
+            <button
+              type="button"
+              data-sound="windChime"
+              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
+            >
+              <div class="text-xs font-medium text-white">癒やしの風鈴・ベル</div>
+              <div class="text-[10px] text-slate-300/75 mt-0.5">澄んだ高音のきらめき</div>
+            </button>
+
+            <button
+              type="button"
+              data-sound="waterDrop"
+              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
+            >
+              <div class="text-xs font-medium text-white">水滴の波紋</div>
+              <div class="text-[10px] text-slate-300/75 mt-0.5">静かな雫のやさしい響き</div>
+            </button>
+
+            <button
+              type="button"
+              data-sound="silent"
+              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
+            >
+              <div class="text-xs font-medium text-white">無音（光のみ）</div>
+              <div class="text-[10px] text-slate-300/75 mt-0.5">音を出さず光で通知</div>
+            </button>
+
+            <button
+              type="button"
+              data-sound="customAudio"
+              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
+            >
+              <div class="text-xs font-medium text-white">🎙️ 自分の声・音楽</div>
+              <div class="text-[10px] text-slate-300/75 mt-0.5">録音・音声ファイル再生</div>
+            </button>
+
+            <button
+              type="button"
+              data-sound="tts"
+              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
+            >
+              <div class="text-xs font-medium text-white">🗣️ 音声読み上げ</div>
+              <div class="text-[10px] text-slate-300/75 mt-0.5">入力した言葉を読み上げ</div>
+            </button>
+          </div>
+
+          <!-- 「自分の声・音楽（ファイル選択）」サブパネル -->
+          <div
+            id="customAudioPanel"
+            class="hidden p-3 rounded-2xl bg-white/[0.05] border border-sky-300/25 space-y-2"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <label
+                for="audioFileInput"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/30 hover:bg-sky-500/45 border border-sky-300/40 text-xs text-white cursor-pointer transition-all"
+              >
+                <span>📂 音声ファイルを選ぶ</span>
+              </label>
+              <button
+                id="clearAudioFileBtn"
+                type="button"
+                class="hidden text-[11px] text-slate-300/70 hover:text-white underline cursor-pointer"
+              >
+                解除
+              </button>
+            </div>
+            <input
+              id="audioFileInput"
+              type="file"
+              accept="audio/*"
+              class="hidden"
+            />
+            <p id="audioFileStatus" class="text-[11px] text-slate-300 leading-relaxed">
+              スマホやPC内の録音データ（M4A・MP3・WAV等）を選択できます。約2.5MB以内は次回以降も自動保持されます。
+            </p>
+          </div>
+
+          <!-- 「テキスト音声読み上げ（TTS）」サブパネル -->
+          <div
+            id="ttsPanel"
+            class="hidden p-3 rounded-2xl bg-white/[0.05] border border-sky-300/25 space-y-2"
+          >
+            <label for="ttsTextInput" class="block text-[11px] text-sky-200">
+              終了時に読み上げるメッセージ
+            </label>
+            <textarea
+              id="ttsTextInput"
+              rows="2"
+              maxlength="120"
+              placeholder="5分経ちました。ゆっくり深呼吸してください"
+              class="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-white/20 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-400 resize-none"
+            ></textarea>
+            <p class="text-[10px] text-slate-300/75">
+              ※日本語音声で落ち着いたトーンと速度で読み上げます。
+            </p>
+          </div>
+        </section>
+
+        <!-- 4. 記録トラッカーの設定 -->
+        <section class="space-y-3">
+          <label class="block text-xs font-medium tracking-wider text-sky-200">4. 記録トラッカー</label>
+
+          <!-- 枠数の変更 -->
+          <div class="space-y-1.5">
+            <span class="text-[11px] text-slate-300">記録の枠数</span>
+            <div class="grid grid-cols-5 gap-1.5">
+              <button type="button" data-count="0" class="tracker-count-btn py-2 rounded-xl text-xs border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">なし</button>
+              <button type="button" data-count="3" class="tracker-count-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">3</button>
+              <button type="button" data-count="5" class="tracker-count-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">5</button>
+              <button type="button" data-count="7" class="tracker-count-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">7(1週)</button>
+              <button type="button" data-count="10" class="tracker-count-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">10</button>
+            </div>
+          </div>
+
+          <!-- 表記の切り替え（日数 / 回数） -->
+          <div class="space-y-1.5">
+            <span class="text-[11px] text-slate-300">表記スタイル</span>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-label-mode="days"
+                class="tracker-label-btn py-2 px-3 rounded-xl text-xs border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer"
+              >
+                日数（1日目・2日目…）
+              </button>
+              <button
+                type="button"
+                data-label-mode="times"
+                class="tracker-label-btn py-2 px-3 rounded-xl text-xs border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer"
+              >
+                回数（1回目・2回目…）
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- アプリ化のヒント案内 -->
+        <section class="p-3 rounded-2xl bg-white/[0.04] border border-white/10 text-[11px] leading-relaxed text-slate-300/85">
+          <div class="font-medium text-sky-200 mb-1">📱 ホーム画面にアプリとして置く方法</div>
+          ブラウザのメニュー（⋮ や共有ボタン）から<strong>「ホーム画面に追加」</strong>を選ぶと、アイコンから全画面の専用アプリとして起動できます。
+        </section>
+      </div>
+
+      <!-- モーダルフッター -->
+      <div class="px-5 py-3.5 border-t border-white/10 bg-slate-900/90 flex justify-end">
+        <button
+          id="doneSettingsBtn"
+          type="button"
+          class="w-full py-2.5 rounded-2xl bg-sky-500/85 hover:bg-sky-400 text-white text-sm font-medium tracking-wider transition-all cursor-pointer"
+        >
+          設定を完了して戻る
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 砂時計タイマー（カスタム・アプリ対応版）
+     * - どんなブラウザ・プレビュー環境でも確実に動作する完全フェイルセーフ設計
+     * - 0分1秒〜60分59秒の自由な時間設定（プリセット＋分/秒ステッパー）
+     * - 6種類のカラープリセット＋自由カラーピッカー（砂色・背景色）
+     * - 砂の質感3パターン（「きらめく光の砂」「さらさら細砂」「大粒クリスタル」）
+     * - 終了音6モード（クリスタルボウル・風鈴ベル・水滴波紋・無音・録音ファイル再生・TTS音声読み上げ）
+     * - 記録トラッカー（初期7枠／枠数: 0/3/5/7/10、表記: 日数/回数、終了時自動点灯＆手動切替）
+     */
+    (function initHourglassApp() {
+      const STORAGE_KEY_SETTINGS = 'healing_hourglass_settings_v4';
+      const STORAGE_KEY_TRACKER = 'healing_hourglass_tracker_v4';
+      const STORAGE_KEY_CUSTOM_AUDIO = 'healing_hourglass_audio_v4';
+      const MAX_PERSIST_AUDIO_BYTES = 2.5 * 1024 * 1024; // 約2.5MB上限
+
+      // 6種類のカラープリセット
+      const COLOR_PRESETS = {
+        deepSea:        { name: '深海ブルー',       sand: '#38bdf8', bg: '#071630' },
+        moonAqua:       { name: '月光アクア',       sand: '#2dd4bf', bg: '#092532' },
+        starIndigo:     { name: '星空インディゴ',   sand: '#818cf8', bg: '#100c2e' },
+        forestEmerald:  { name: '森林エメラルド',   sand: '#34d399', bg: '#06241b' },
+        sakuraAmethyst: { name: '桜アメジスト',     sand: '#e879f9', bg: '#230c2b' },
+        goldenSunset:   { name: '黄金サンセット',   sand: '#fbbf24', bg: '#261607' }
+      };
+
+      const DEFAULT_TTS_TEXT = '5分経ちました。ゆっくり深呼吸してください';
+
+      // アプリ設定（デフォルト状態：5分、初期記録枠数は7枠＝1週間）
+      const settings = {
+        durationMinutes: 5,
+        durationSeconds: 0,
+        sandColor: '#38bdf8',
+        bgColor: '#071630',
+        texture: 'luminous',        // 'luminous' | 'silky' | 'crystal'
+        sound: 'crystalBowl',       // 'crystalBowl' | 'windChime' | 'waterDrop' | 'silent' | 'customAudio' | 'tts'
+        ttsText: DEFAULT_TTS_TEXT,
+        trackerCount: 7,            // 0 | 3 | 5 | 7 | 10（初期値7枠）
+        trackerLabelMode: 'days'    // 'days' | 'times'
+      };
+
+      // 記録配列（最大10枠分保持）
+      const trackerItems = new Array(10).fill(false);
+
+      // ユーザー選択音声データ
+      let customAudioDataUrl = null;
+      let customAudioFileName = '';
+      let customAudioPersisted = false;
+      let activeHtmlAudio = null;
+
+      let isMiniMode = false;
+
+      // タイマー状態
+      let totalDurationMs = (settings.durationMinutes * 60 + settings.durationSeconds) * 1000;
+      let remainingMs = totalDurationMs;
+      let isRunning = false;
+      let isCompleted = false;
+      let lastFrameTime = null;
+
+      // パーティクル・テクスチャ
+      const fallingParticles = [];
+      let spawnAccumulator = 0;
+      const sandGrains = [];
+      const ambientOrbs = [];
+
+      // キャンバス論理サイズ
+      let logicalWidth = 260;
+      let logicalHeight = 345;
+      let dpr = 1;
+
+      // Web Audio & Wake Lock
+      let audioCtx = null;
+      let wakeLockSentinel = null;
+
+      // DOM要素取得
+      const appBg = document.getElementById('appBg');
+      const themeColorMeta = document.getElementById('themeColorMeta');
+      const ambientCanvas = document.getElementById('ambientCanvas');
+      const ambientCtx = ambientCanvas ? ambientCanvas.getContext('2d') : null;
+      const canvas = document.getElementById('hourglassCanvas');
+      const ctx = canvas ? canvas.getContext('2d') : null;
+
+      const mainContainer = document.getElementById('mainContainer');
+      const topHeader = document.getElementById('topHeader');
+      const miniTopBar = document.getElementById('miniTopBar');
+      const enterMiniBtn = document.getElementById('enterMiniBtn');
+      const exitMiniBtn = document.getElementById('exitMiniBtn');
+      const currentConfigBadge = document.getElementById('currentConfigBadge');
+
+      const hourglassSection = document.getElementById('hourglassSection');
+      const canvasWrapper = document.getElementById('canvasWrapper');
+      const timeDisplay = document.getElementById('timeDisplay');
+      const toggleBtn = document.getElementById('toggleBtn');
+      const resetBtn = document.getElementById('resetBtn');
+
+      const trackerSection = document.getElementById('trackerSection');
+      const trackerGrid = document.getElementById('trackerGrid');
+      const resetTrackerBtn = document.getElementById('resetTrackerBtn');
+
+      // 設定モーダル要素
+      const settingsModal = document.getElementById('settingsModal');
+      const openSettingsBtn = document.getElementById('openSettingsBtn');
+      const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+      const doneSettingsBtn = document.getElementById('doneSettingsBtn');
+
+      const settingDurationPreview = document.getElementById('settingDurationPreview');
+      const presetMinButtons = document.querySelectorAll('.preset-min-btn');
+      const decMinBtn = document.getElementById('decMinBtn');
+      const incMinBtn = document.getElementById('incMinBtn');
+      const customMinInput = document.getElementById('customMinInput');
+      const decSecBtn = document.getElementById('decSecBtn');
+      const incSecBtn = document.getElementById('incSecBtn');
+      const customSecInput = document.getElementById('customSecInput');
+
+      const colorPresetButtons = document.querySelectorAll('.color-preset-btn');
+      const sandColorPicker = document.getElementById('sandColorPicker');
+      const bgColorPicker = document.getElementById('bgColorPicker');
+
+      const textureButtons = document.querySelectorAll('.texture-btn');
+      const soundButtons = document.querySelectorAll('.sound-btn');
+      const testSoundBtn = document.getElementById('testSoundBtn');
+
+      const customAudioPanel = document.getElementById('customAudioPanel');
+      const audioFileInput = document.getElementById('audioFileInput');
+      const clearAudioFileBtn = document.getElementById('clearAudioFileBtn');
+      const audioFileStatus = document.getElementById('audioFileStatus');
+
+      const ttsPanel = document.getElementById('ttsPanel');
+      const ttsTextInput = document.getElementById('ttsTextInput');
+
+      const trackerCountButtons = document.querySelectorAll('.tracker-count-btn');
+      const trackerLabelButtons = document.querySelectorAll('.tracker-label-btn');
+
+      /**
+       * HEXカラーユーティリティ
+       */
+      function hexToRgb(hex) {
+        const clean = String(hex || '#38bdf8').replace('#', '');
+        const full = clean.length === 3
+          ? clean.split('').map(c => c + c).join('')
+          : clean.padEnd(6, '0');
+        const num = parseInt(full, 16) || 0x38bdf8;
+        return {
+          r: (num >> 16) & 255,
+          g: (num >> 8) & 255,
+          b: num & 255
+        };
+      }
+
+      function adjustBrightness(hex, factor) {
+        const { r, g, b } = hexToRgb(hex);
+        const nr = Math.min(255, Math.max(0, Math.round(r * factor)));
+        const ng = Math.min(255, Math.max(0, Math.round(g * factor)));
+        const nb = Math.min(255, Math.max(0, Math.round(b * factor)));
+        return `rgb(${nr}, ${ng}, ${nb})`;
+      }
+
+      function mixWithWhite(hex, whiteRatio) {
+        const { r, g, b } = hexToRgb(hex);
+        const nr = Math.round(r + (255 - r) * whiteRatio);
+        const ng = Math.round(g + (255 - g) * whiteRatio);
+        const nb = Math.round(b + (255 - b) * whiteRatio);
+        return `rgb(${nr}, ${ng}, ${nb})`;
+      }
+
+      function hexToRgba(hex, alpha) {
+        const { r, g, b } = hexToRgb(hex);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      /**
+       * PWA用のアプリアイコンとWeb App ManifestをインラインData URIで登録
+       */
+      function setupPwaAssets() {
+        try {
+          const svgIcon = [
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">',
+            '<defs>',
+            '<radialGradient id="bg" cx="50%" cy="40%" r="70%">',
+            `<stop offset="0%" stop-color="${mixWithWhite(settings.bgColor, 0.16)}"/>`,
+            `<stop offset="100%" stop-color="${settings.bgColor}"/>`,
+            '</radialGradient>',
+            '<linearGradient id="sand" x1="0" y1="0" x2="0" y2="1">',
+            `<stop offset="0%" stop-color="${mixWithWhite(settings.sandColor, 0.65)}"/>`,
+            `<stop offset="100%" stop-color="${settings.sandColor}"/>`,
+            '</linearGradient>',
+            '</defs>',
+            '<rect width="512" height="512" rx="112" fill="url(#bg)"/>',
+            '<rect x="136" y="76" width="240" height="28" rx="14" fill="#1e3a5f" stroke="#bae6fd" stroke-width="4" stroke-opacity="0.4"/>',
+            '<rect x="136" y="408" width="240" height="28" rx="14" fill="#1e3a5f" stroke="#bae6fd" stroke-width="4" stroke-opacity="0.4"/>',
+            '<path d="M164 104 C164 200, 244 232, 244 256 C244 280, 164 312, 164 408 L348 408 C348 312, 268 280, 268 256 C268 232, 348 200, 348 104 Z" fill="rgba(186,230,253,0.08)" stroke="#bae6fd" stroke-width="6" stroke-opacity="0.55"/>',
+            '<path d="M185 165 Q256 185 327 165 C312 215, 266 238, 256 256 C246 238, 200 215, 185 165 Z" fill="url(#sand)"/>',
+            '<path d="M174 404 L215 352 Q256 322 297 352 L338 404 Z" fill="url(#sand)"/>',
+            '<line x1="256" y1="256" x2="256" y2="345" stroke="#e0f2fe" stroke-width="4" stroke-dasharray="6 6"/>',
+            '</svg>'
+          ].join('');
+
+          const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+          const appIconLink = document.getElementById('appIconLink');
+          const appleTouchIcon = document.getElementById('appleTouchIcon');
+          if (appIconLink) appIconLink.href = iconUrl;
+          if (appleTouchIcon) appleTouchIcon.href = iconUrl;
+
+          const manifest = {
+            name: '砂時計 — カスタムタイマー',
+            short_name: '砂時計タイマー',
+            description: '時間・色・質感・音色・音声を自由にカスタマイズできる砂時計タイマー',
+            start_url: '.',
+            display: 'standalone',
+            background_color: settings.bgColor,
+            theme_color: settings.bgColor,
+            icons: [
+              {
+                src: iconUrl,
+                sizes: '512x512',
+                type: 'image/svg+xml',
+                purpose: 'any maskable'
+              }
+            ]
+          };
+
+          const manifestLink = document.getElementById('manifestLink');
+          if (manifestLink) {
+            manifestLink.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+          }
+        } catch (e) {}
+      }
+
+      /**
+       * Screen Wake Lock APIによる画面スリープ防止（制限環境でも安全にスキップ）
+       */
+      async function requestWakeLock() {
+        try {
+          if (navigator && 'wakeLock' in navigator && !wakeLockSentinel) {
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+            if (wakeLockSentinel) {
+              wakeLockSentinel.addEventListener('release', () => {
+                wakeLockSentinel = null;
+              });
+            }
+          }
+        } catch (e) {}
+      }
+
+      async function releaseWakeLock() {
+        try {
+          if (wakeLockSentinel) {
+            await wakeLockSentinel.release();
+            wakeLockSentinel = null;
+          }
+        } catch (e) {}
+      }
+
+      try {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && isRunning) {
+            requestWakeLock();
+          }
+        });
+      } catch (e) {}
+
+      /**
+       * localStorageからの安全な読み込み
+       */
+      function loadState() {
+        try {
+          const savedSettings = window.localStorage.getItem(STORAGE_KEY_SETTINGS);
+          if (savedSettings) {
+            const parsed = JSON.parse(savedSettings);
+            if (parsed && typeof parsed === 'object') {
+              if (typeof parsed.durationMinutes === 'number' && parsed.durationMinutes >= 0 && parsed.durationMinutes <= 60) {
+                settings.durationMinutes = Math.round(parsed.durationMinutes);
+              }
+              if (typeof parsed.durationSeconds === 'number' && parsed.durationSeconds >= 0 && parsed.durationSeconds <= 59) {
+                settings.durationSeconds = Math.round(parsed.durationSeconds);
+              }
+              if (settings.durationMinutes === 0 && settings.durationSeconds === 0) {
+                settings.durationSeconds = 1;
+              }
+              if (typeof parsed.sandColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.sandColor)) {
+                settings.sandColor = parsed.sandColor;
+              }
+              if (typeof parsed.bgColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.bgColor)) {
+                settings.bgColor = parsed.bgColor;
+              }
+              if (['luminous', 'silky', 'crystal'].includes(parsed.texture)) {
+                settings.texture = parsed.texture;
+              }
+              if (['crystalBowl', 'windChime', 'waterDrop', 'silent', 'customAudio', 'tts'].includes(parsed.sound)) {
+                settings.sound = parsed.sound;
+              }
+              if (typeof parsed.ttsText === 'string' && parsed.ttsText.trim().length > 0) {
+                settings.ttsText = parsed.ttsText;
+              }
+              if ([0, 3, 5, 7, 10].includes(Number(parsed.trackerCount))) {
+                settings.trackerCount = Number(parsed.trackerCount);
+              }
+              if (['days', 'times'].includes(parsed.trackerLabelMode)) {
+                settings.trackerLabelMode = parsed.trackerLabelMode;
+              }
+            }
+          }
+
+          const savedTracker = window.localStorage.getItem(STORAGE_KEY_TRACKER);
+          if (savedTracker) {
+            const parsedItems = JSON.parse(savedTracker);
+            if (Array.isArray(parsedItems)) {
+              for (let i = 0; i < 10; i++) {
+                trackerItems[i] = Boolean(parsedItems[i]);
+              }
+            }
+          }
+
+          const savedAudio = window.localStorage.getItem(STORAGE_KEY_CUSTOM_AUDIO);
+          if (savedAudio) {
+            const parsedAudio = JSON.parse(savedAudio);
+            if (parsedAudio && typeof parsedAudio.dataUrl === 'string' && parsedAudio.dataUrl.startsWith('data:audio')) {
+              customAudioDataUrl = parsedAudio.dataUrl;
+              customAudioFileName = parsedAudio.fileName || '保存済み音声';
+              customAudioPersisted = true;
+            }
+          }
+        } catch (e) {}
+
+        totalDurationMs = (settings.durationMinutes * 60 + settings.durationSeconds) * 1000;
+        remainingMs = totalDurationMs;
+      }
+
+      function saveSettings() {
+        try {
+          window.localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+        } catch (e) {}
+      }
+
+      function saveTracker() {
+        try {
+          window.localStorage.setItem(STORAGE_KEY_TRACKER, JSON.stringify(trackerItems));
+        } catch (e) {}
+      }
+
+      /**
+       * 記録トラッカーの描画と操作
+       */
+      function renderTrackerUI() {
+        if (!trackerSection || !trackerGrid) return;
+
+        if (isMiniMode || settings.trackerCount === 0) {
+          trackerSection.classList.add('hidden');
+          return;
+        }
+
+        trackerSection.classList.remove('hidden');
+
+        const count = settings.trackerCount;
+        const unitSuffix = settings.trackerLabelMode === 'days' ? '日目' : '回目';
+
+        // グリッド列数の調整（3, 5, 7, 10それぞれ見やすく配置）
+        if (count === 3) {
+          trackerGrid.className = 'grid grid-cols-3 gap-1.5';
+        } else if (count === 5 || count === 10) {
+          trackerGrid.className = 'grid grid-cols-5 gap-1.5';
+        } else {
+          // 7枠のときは4列＋3列でタップしやすく配置
+          trackerGrid.className = 'grid grid-cols-4 gap-1.5';
+        }
+
+        trackerGrid.innerHTML = '';
+        for (let i = 0; i < count; i++) {
+          const isChecked = Boolean(trackerItems[i]);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('aria-pressed', String(isChecked));
+          btn.className = isChecked
+            ? 'font-ui py-1.5 px-1 rounded-xl text-[11px] font-medium bg-sky-400/25 border border-sky-300/60 text-white shadow-sm flex items-center justify-center gap-1 transition-all cursor-pointer'
+            : 'font-ui py-1.5 px-1 rounded-xl text-[11px] bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-slate-300/75 flex items-center justify-center gap-1 transition-all cursor-pointer';
+
+          const mark = isChecked ? '✦' : '○';
+          btn.innerHTML = `<span class="text-[10px] opacity-85">${mark}</span><span>${i + 1}${unitSuffix}</span>`;
+          btn.addEventListener('click', () => {
+            trackerItems[i] = !trackerItems[i];
+            saveTracker();
+            renderTrackerUI();
+          });
+          trackerGrid.appendChild(btn);
+        }
+      }
+
+      /**
+       * タイマー完了時に未達成の次の枠を自動点灯
+       */
+      function autoAdvanceTrackerSlot() {
+        if (settings.trackerCount <= 0) return;
+        for (let i = 0; i < settings.trackerCount; i++) {
+          if (!trackerItems[i]) {
+            trackerItems[i] = true;
+            saveTracker();
+            renderTrackerUI();
+            break;
+          }
+        }
+      }
+
+      /**
+       * 音声ファイル選択ステータスの表示同期
+       */
+      function syncAudioFileStatusUI() {
+        if (!audioFileStatus || !clearAudioFileBtn) return;
+        if (customAudioDataUrl) {
+          clearAudioFileBtn.classList.remove('hidden');
+          const persistNote = customAudioPersisted
+            ? '（端末内に保存済み・次回も有効）'
+            : '（容量が大きいため今回のみ有効）';
+          audioFileStatus.textContent = `選択中: ${customAudioFileName} ${persistNote}`;
+        } else {
+          clearAudioFileBtn.classList.add('hidden');
+          audioFileStatus.textContent = 'スマホやPC内の録音データ（M4A・MP3・WAV等）を選択できます。約2.5MB以内は次回以降も自動保持されます。';
+        }
+      }
+
+      /**
+       * 砂粒テクスチャと背景光のシード生成
+       */
+      function initParticleSeeds() {
+        sandGrains.length = 0;
+        for (let i = 0; i < 420; i++) {
+          sandGrains.push({
+            rx: (Math.random() - 0.5) * 2,
+            ry: Math.random(),
+            sizeFactor: 0.65 + Math.random() * 1.1,
+            phase: Math.random() * Math.PI * 2,
+            speed: 1.4 + Math.random() * 2.6,
+            shade: Math.random(),
+            angle: Math.random() * Math.PI,
+            isUpper: i % 2 === 0
+          });
+        }
+
+        ambientOrbs.length = 0;
+        for (let i = 0; i < 28; i++) {
+          ambientOrbs.push({
+            x: Math.random(),
+            y: Math.random(),
+            r: 0.9 + Math.random() * 2.0,
+            vx: (Math.random() - 0.5) * 0.008,
+            vy: -0.005 - Math.random() * 0.012,
+            phase: Math.random() * Math.PI * 2,
+            alpha: 0.14 + Math.random() * 0.42
+          });
+        }
+      }
+
+      /**
+       * 分・秒の日本語ラベル生成（例：「5分」「1分30秒」「45秒」）
+       */
+      function formatDurationLabel(mins, secs) {
+        if (mins > 0 && secs > 0) return `${mins}分${secs}秒`;
+        if (mins > 0) return `${mins}分`;
+        return `${secs}秒`;
+      }
+
+      /**
+       * すべての見た目・設定UIの状態を同期
+       */
+      function applyVisualSettings() {
+        try {
+          const bgCenter = mixWithWhite(settings.bgColor, 0.14);
+          const bgDeep = adjustBrightness(settings.bgColor, 0.45);
+          if (appBg) {
+            appBg.style.background = `radial-gradient(circle at 50% 34%, ${bgCenter} 0%, ${settings.bgColor} 58%, ${bgDeep} 100%)`;
+          }
+
+          if (themeColorMeta) {
+            themeColorMeta.setAttribute('content', settings.bgColor);
+          }
+
+          const btnBg = hexToRgba(settings.sandColor, 0.78);
+          const btnShadow = hexToRgba(settings.sandColor, 0.32);
+          if (toggleBtn) {
+            toggleBtn.style.backgroundColor = btnBg;
+            toggleBtn.style.boxShadow = `0 4px 20px ${btnShadow}`;
+          }
+
+          const durationLabel = formatDurationLabel(settings.durationMinutes, settings.durationSeconds);
+          if (currentConfigBadge) {
+            currentConfigBadge.textContent = durationLabel;
+          }
+
+          if (settingDurationPreview) {
+            settingDurationPreview.textContent = `現在: ${durationLabel}`;
+          }
+          if (customMinInput) customMinInput.value = settings.durationMinutes;
+          if (customSecInput) customSecInput.value = settings.durationSeconds;
+          if (sandColorPicker) sandColorPicker.value = settings.sandColor;
+          if (bgColorPicker) bgColorPicker.value = settings.bgColor;
+          if (ttsTextInput) ttsTextInput.value = settings.ttsText;
+
+          // 分数プリセットボタン強調（秒が0のとき一致判定）
+          presetMinButtons.forEach((btn) => {
+            const isMatch = settings.durationSeconds === 0 && Number(btn.dataset.min) === settings.durationMinutes;
+            btn.className = isMatch
+              ? 'preset-min-btn py-2 rounded-xl text-xs font-num border border-sky-300/60 bg-sky-400/25 text-white font-medium transition-all cursor-pointer'
+              : 'preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 text-slate-200 transition-all cursor-pointer';
+          });
+
+          // 質感ボタン強調
+          textureButtons.forEach((btn) => {
+            const isMatch = btn.dataset.texture === settings.texture;
+            btn.className = isMatch
+              ? 'texture-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-2xl border border-sky-300/65 bg-sky-400/25 text-white shadow-sm transition-all cursor-pointer'
+              : 'texture-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-300 transition-all cursor-pointer';
+          });
+
+          // 終了音ボタン強調
+          soundButtons.forEach((btn) => {
+            const isMatch = btn.dataset.sound === settings.sound;
+            btn.className = isMatch
+              ? 'sound-btn p-2.5 rounded-xl border border-sky-300/65 bg-sky-400/25 text-left shadow-sm transition-all cursor-pointer'
+              : 'sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer';
+          });
+
+          // サブパネル表示切替（録音音声 / TTS）
+          if (customAudioPanel) {
+            customAudioPanel.classList.toggle('hidden', settings.sound !== 'customAudio');
+          }
+          if (ttsPanel) {
+            ttsPanel.classList.toggle('hidden', settings.sound !== 'tts');
+          }
+
+          syncAudioFileStatusUI();
+
+          // 記録設定ボタンの強調
+          trackerCountButtons.forEach((btn) => {
+            const isMatch = Number(btn.dataset.count) === settings.trackerCount;
+            btn.className = isMatch
+              ? 'tracker-count-btn py-2 rounded-xl text-xs font-num border border-sky-300/65 bg-sky-400/25 text-white font-medium transition-all cursor-pointer'
+              : 'tracker-count-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 text-slate-200 transition-all cursor-pointer';
+          });
+
+          trackerLabelButtons.forEach((btn) => {
+            const isMatch = btn.dataset.labelMode === settings.trackerLabelMode;
+            btn.className = isMatch
+              ? 'tracker-label-btn py-2 px-3 rounded-xl text-xs border border-sky-300/65 bg-sky-400/25 text-white font-medium transition-all cursor-pointer'
+              : 'tracker-label-btn py-2 px-3 rounded-xl text-xs border border-white/15 bg-white/5 hover:bg-white/15 text-slate-200 transition-all cursor-pointer';
+          });
+
+          renderTrackerUI();
+          drawHourglass(performance.now());
+        } catch (e) {}
+      }
+
+      /**
+       * 分・秒変更時の処理（最短1秒〜最大60分59秒）
+       */
+      function updateDuration(newMinutes, newSeconds) {
+        let mins = Math.min(60, Math.max(0, Math.round(Number(newMinutes) || 0)));
+        let secs = Math.min(59, Math.max(0, Math.round(Number(newSeconds) || 0)));
+
+        if (mins === 0 && secs === 0) {
+          secs = 1;
+        }
+
+        const prevLabel = formatDurationLabel(settings.durationMinutes, settings.durationSeconds);
+        const prevDefault = `${prevLabel}経ちました。ゆっくり深呼吸してください`;
+
+        settings.durationMinutes = mins;
+        settings.durationSeconds = secs;
+        totalDurationMs = (mins * 60 + secs) * 1000;
+
+        if (settings.ttsText === prevDefault || settings.ttsText === DEFAULT_TTS_TEXT) {
+          const nextLabel = formatDurationLabel(mins, secs);
+          settings.ttsText = `${nextLabel}経ちました。ゆっくり深呼吸してください`;
+        }
+
+        isRunning = false;
+        isCompleted = false;
+        remainingMs = totalDurationMs;
+        lastFrameTime = null;
+        fallingParticles.length = 0;
+        spawnAccumulator = 0;
+        releaseWakeLock();
+
+        saveSettings();
+        applyVisualSettings();
+        syncTimerUI();
+      }
+
+      /**
+       * ミニ表示モード（分割画面・ポップアップ小窓対応）の切替
+       */
+      function setMiniMode(enable) {
+        isMiniMode = enable;
+        if (isMiniMode) {
+          topHeader.classList.add('hidden');
+          trackerSection.classList.add('hidden');
+          miniTopBar.classList.remove('hidden');
+
+          mainContainer.classList.remove('py-3', 'sm:py-5', 'px-4');
+          mainContainer.classList.add('py-2', 'px-2.5');
+
+          canvasWrapper.classList.remove('w-[230px]', 'sm:w-[260px]', 'h-[305px]', 'sm:h-[345px]');
+          canvasWrapper.classList.add('w-[170px]', 'h-[225px]');
+
+          timeDisplay.classList.remove('text-4xl', 'sm:text-5xl');
+          timeDisplay.classList.add('text-3xl');
+        } else {
+          topHeader.classList.remove('hidden');
+          miniTopBar.classList.add('hidden');
+
+          mainContainer.classList.remove('py-2', 'px-2.5');
+          mainContainer.classList.add('py-3', 'sm:py-5', 'px-4');
+
+          canvasWrapper.classList.remove('w-[170px]', 'h-[225px]');
+          canvasWrapper.classList.add('w-[230px]', 'sm:w-[260px]', 'h-[305px]', 'sm:h-[345px]');
+
+          timeDisplay.classList.remove('text-3xl');
+          timeDisplay.classList.add('text-4xl', 'sm:text-5xl');
+
+          renderTrackerUI();
+        }
+        setTimeout(resizeCanvases, 30);
+      }
+
+      /**
+       * 再生中のカスタム音声や読み上げを停止する
+       */
+      function stopOngoingAudio() {
+        try {
+          if (activeHtmlAudio) {
+            activeHtmlAudio.pause();
+            activeHtmlAudio.currentTime = 0;
+          }
+          if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+          }
+        } catch (e) {}
+      }
+
+      /**
+       * 終了時の音色・音声の再生
+       */
+      function playHealingSound(soundType) {
+        stopOngoingAudio();
+
+        if (soundType === 'silent') return;
+
+        // 1. 自分の声・音楽（ファイル選択された音声）
+        if (soundType === 'customAudio') {
+          if (customAudioDataUrl) {
+            try {
+              activeHtmlAudio = new Audio(customAudioDataUrl);
+              const playPromise = activeHtmlAudio.play();
+              if (playPromise && typeof playPromise.catch === 'function') {
+                playPromise.catch(() => {
+                  playSynthBell('crystalBowl');
+                });
+              }
+              return;
+            } catch (e) {}
+          }
+          playSynthBell('crystalBowl');
+          return;
+        }
+
+        // 2. テキスト音声読み上げ（Web Speech API）
+        if (soundType === 'tts') {
+          try {
+            if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+              const text = (settings.ttsText || DEFAULT_TTS_TEXT).trim();
+              if (text.length > 0) {
+                const utter = new SpeechSynthesisUtterance(text);
+                utter.lang = 'ja-JP';
+                utter.rate = 0.88;
+                utter.pitch = 0.96;
+                utter.volume = 1.0;
+
+                const voices = window.speechSynthesis.getVoices() || [];
+                const jaVoice = voices.find(v => v.lang && v.lang.includes('ja'));
+                if (jaVoice) {
+                  utter.voice = jaVoice;
+                }
+
+                window.speechSynthesis.speak(utter);
+                return;
+              }
+            }
+          } catch (e) {}
+          playSynthBell('crystalBowl');
+          return;
+        }
+
+        // 3. 内蔵Web Audio APIヒーリング音
+        playSynthBell(soundType);
+      }
+
+      /**
+       * Web Audio APIによる内蔵ヒーリングベル合成
+       */
+      function playSynthBell(type) {
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+
+          if (!audioCtx) {
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+
+          const now = audioCtx.currentTime;
+
+          if (type === 'crystalBowl') {
+            const partials = [
+              { freq: 528.0, delay: 0.0, duration: 4.2, peak: 0.14 },
+              { freq: 1056.0, delay: 0.02, duration: 3.4, peak: 0.05 },
+              { freq: 1584.0, delay: 0.05, duration: 2.5, peak: 0.022 },
+              { freq: 792.0, delay: 0.65, duration: 3.8, peak: 0.09 },
+              { freq: 1056.0, delay: 1.35, duration: 4.0, peak: 0.07 }
+            ];
+            partials.forEach(({ freq, delay, duration, peak }) => {
+              const osc = audioCtx.createOscillator();
+              const gain = audioCtx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(freq, now + delay);
+              gain.gain.setValueAtTime(0.0001, now + delay);
+              gain.gain.linearRampToValueAtTime(peak, now + delay + 0.12);
+              gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + duration);
+              osc.connect(gain);
+              gain.connect(audioCtx.destination);
+              osc.start(now + delay);
+              osc.stop(now + delay + duration + 0.1);
+            });
+          } else if (type === 'windChime') {
+            const notes = [
+              { freq: 1046.5, delay: 0.0, duration: 2.4, peak: 0.1 },
+              { freq: 1318.5, delay: 0.22, duration: 2.4, peak: 0.09 },
+              { freq: 1567.98, delay: 0.44, duration: 2.6, peak: 0.085 },
+              { freq: 1975.53, delay: 0.68, duration: 3.0, peak: 0.07 },
+              { freq: 2093.0, delay: 0.95, duration: 3.4, peak: 0.08 }
+            ];
+            notes.forEach(({ freq, delay, duration, peak }) => {
+              const osc = audioCtx.createOscillator();
+              const gain = audioCtx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(freq, now + delay);
+              gain.gain.setValueAtTime(0.0001, now + delay);
+              gain.gain.linearRampToValueAtTime(peak, now + delay + 0.03);
+              gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + duration);
+              osc.connect(gain);
+              gain.connect(audioCtx.destination);
+              osc.start(now + delay);
+              osc.stop(now + delay + duration + 0.1);
+            });
+          } else if (type === 'waterDrop') {
+            const drops = [
+              { baseFreq: 440, endFreq: 740, delay: 0.0, peak: 0.14 },
+              { baseFreq: 528, endFreq: 880, delay: 0.55, peak: 0.12 },
+              { baseFreq: 660, endFreq: 1056, delay: 1.15, peak: 0.11 }
+            ];
+            drops.forEach(({ baseFreq, endFreq, delay, peak }) => {
+              const osc = audioCtx.createOscillator();
+              const gain = audioCtx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(baseFreq, now + delay);
+              osc.frequency.exponentialRampToValueAtTime(endFreq, now + delay + 0.18);
+              gain.gain.setValueAtTime(0.0001, now + delay);
+              gain.gain.linearRampToValueAtTime(peak, now + delay + 0.02);
+              gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + 1.4);
+              osc.connect(gain);
+              gain.connect(audioCtx.destination);
+              osc.start(now + delay);
+              osc.stop(now + delay + 1.5);
+            });
+          }
+        } catch (err) {}
+      }
+
+      /**
+       * 時間フォーマット（MM:SS）
+       */
+      function formatTime(ms) {
+        const clamped = Math.max(0, ms);
+        const totalSeconds = Math.ceil(clamped / 1000);
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+      }
+
+      /**
+       * タイマー状態とUI表示の同期（時刻下の余分な文言なし）
+       */
+      function syncTimerUI() {
+        if (timeDisplay) {
+          timeDisplay.textContent = formatTime(remainingMs);
+        }
+
+        if (isCompleted) {
+          if (toggleBtn) toggleBtn.textContent = 'もう一度';
+          if (timeDisplay) timeDisplay.classList.add('animate-sacred-breathe');
+        } else if (isRunning) {
+          if (toggleBtn) toggleBtn.textContent = '一時停止';
+          if (timeDisplay) timeDisplay.classList.remove('animate-sacred-breathe');
+        } else {
+          const isFresh = remainingMs === totalDurationMs;
+          if (toggleBtn) toggleBtn.textContent = isFresh ? 'スタート' : '再開';
+          if (timeDisplay) timeDisplay.classList.remove('animate-sacred-breathe');
+        }
+      }
+
+      /**
+       * タイマー開始・一時停止の切替（Web Audio等のエラーでも絶対に止まらない設計）
+       */
+      function toggleTimer() {
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) {
+              audioCtx = new AudioContextClass();
+            }
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+        } catch (e) {}
+
+        if (isRunning) {
+          isRunning = false;
+          lastFrameTime = null;
+          releaseWakeLock();
+          syncTimerUI();
+          return;
+        }
+
+        if (isCompleted || remainingMs <= 0) {
+          remainingMs = totalDurationMs;
+          isCompleted = false;
+          fallingParticles.length = 0;
+        }
+
+        stopOngoingAudio();
+        isRunning = true;
+        isCompleted = false;
+        lastFrameTime = performance.now();
+        requestWakeLock();
+        syncTimerUI();
+      }
+
+      /**
+       * タイマーリセット
+       */
+      function resetTimer() {
+        stopOngoingAudio();
+        isRunning = false;
+        isCompleted = false;
+        remainingMs = totalDurationMs;
+        lastFrameTime = null;
+        fallingParticles.length = 0;
+        spawnAccumulator = 0;
+        releaseWakeLock();
+        syncTimerUI();
+        drawHourglass(performance.now());
+      }
+
+      /**
+       * キャンバスの高DPIリサイズ処理（幅・高さが0になる場合もフォールバック保証）
+       */
+      function resizeCanvases() {
+        try {
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+          if (canvas && ctx) {
+            const rect = canvas.getBoundingClientRect();
+            const fallbackW = isMiniMode ? 170 : 250;
+            const fallbackH = isMiniMode ? 225 : 335;
+            logicalWidth = rect.width > 10 ? rect.width : fallbackW;
+            logicalHeight = rect.height > 10 ? rect.height : fallbackH;
+
+            canvas.width = Math.round(logicalWidth * dpr);
+            canvas.height = Math.round(logicalHeight * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+
+          if (ambientCanvas && ambientCtx) {
+            const ambW = window.innerWidth || 360;
+            const ambH = window.innerHeight || 640;
+            ambientCanvas.width = Math.round(ambW * dpr);
+            ambientCanvas.height = Math.round(ambH * dpr);
+            ambientCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+
+          drawHourglass(performance.now());
+        } catch (e) {}
+      }
+
+      /**
+       * 砂時計の幾何学座標計算
+       */
+      function getHourglassGeometry() {
+        const w = logicalWidth || 250;
+        const h = logicalHeight || 335;
+        const cx = w * 0.5;
+
+        const capHeight = h * 0.056;
+        const frameWidth = Math.min(w * 0.78, h * 0.58);
+        const halfFrameW = frameWidth * 0.5;
+
+        const topCapY = h * 0.055;
+        const bottomCapY = h * 0.945 - capHeight;
+
+        const glassTopY = topCapY + capHeight;
+        const glassBottomY = bottomCapY;
+        const neckY = (glassTopY + glassBottomY) * 0.5;
+
+        const wallMargin = Math.max(7, frameWidth * 0.062);
+        const outerHalfW = halfFrameW - wallMargin;
+        const neckHalfW = Math.max(4.5, frameWidth * 0.025);
+
+        return {
+          w, h, cx, capHeight, frameWidth, halfFrameW,
+          topCapY, bottomCapY, glassTopY, glassBottomY, neckY,
+          outerHalfW, neckHalfW
+        };
+      }
+
+      function getUpperInnerHalfWidth(y, g) {
+        const span = Math.max(1, g.neckY - g.glassTopY);
+        const t = Math.min(1, Math.max(0, (y - g.glassTopY) / span));
+        const curve = Math.pow(1 - t, 1.18);
+        return g.neckHalfW + (g.outerHalfW - g.neckHalfW) * curve;
+      }
+
+      function getLowerInnerHalfWidth(y, g) {
+        const span = Math.max(1, g.glassBottomY - g.neckY);
+        const t = Math.min(1, Math.max(0, (y - g.neckY) / span));
+        const curve = Math.pow(t, 1.18);
+        return g.neckHalfW + (g.outerHalfW - g.neckHalfW) * curve;
+      }
+
+      /**
+       * 落下する砂粒パーティクルと山の頂点跳ね返り更新
+       */
+      function updateFallingParticles(dtSeconds, g) {
+        const elapsedRatio = 1 - Math.max(0, remainingMs) / Math.max(1, totalDurationMs);
+        const lowerHeight = g.glassBottomY - g.neckY;
+        const pileHeight = lowerHeight * 0.85 * Math.pow(elapsedRatio, 0.78);
+        const peakY = Math.max(g.neckY + 5, g.glassBottomY - pileHeight);
+
+        const tex = settings.texture;
+        const spawnRate = tex === 'silky' ? 75 : (tex === 'crystal' ? 36 : 55);
+
+        if (isRunning && remainingMs > 0) {
+          spawnAccumulator += dtSeconds * spawnRate;
+          while (spawnAccumulator >= 1) {
+            spawnAccumulator -= 1;
+            const spread = (Math.random() - 0.5) * Math.min(g.neckHalfW * 0.75, 2.8);
+            const baseRadius = tex === 'silky'
+              ? 0.65 + Math.random() * 0.65
+              : (tex === 'crystal' ? 1.4 + Math.random() * 1.3 : 0.9 + Math.random() * 1.15);
+
+            fallingParticles.push({
+              x: g.cx + spread,
+              y: g.neckY + 1,
+              vx: (Math.random() - 0.5) * 9,
+              vy: 85 + Math.random() * 55,
+              radius: baseRadius,
+              alpha: 0.68 + Math.random() * 0.32,
+              shade: Math.random(),
+              angle: Math.random() * Math.PI,
+              bounced: false
+            });
+          }
+        }
+
+        for (let i = fallingParticles.length - 1; i >= 0; i--) {
+          const p = fallingParticles[i];
+          p.vy += 230 * dtSeconds;
+          p.x += p.vx * dtSeconds;
+          p.y += p.vy * dtSeconds;
+
+          if (!p.bounced && p.y >= peakY - 1) {
+            p.bounced = true;
+            p.y = peakY - 1;
+            p.vy = -(16 + Math.random() * 22);
+            p.vx = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 24);
+            p.alpha *= 0.85;
+          } else if (p.bounced) {
+            p.alpha -= dtSeconds * 2.4;
+            if (p.alpha <= 0.05 || p.y >= g.glassBottomY) {
+              fallingParticles.splice(i, 1);
+            }
+          } else if (p.y >= g.glassBottomY) {
+            fallingParticles.splice(i, 1);
+          }
+        }
+
+        if (fallingParticles.length > 180) {
+          fallingParticles.splice(0, fallingParticles.length - 180);
+        }
+      }
+
+      function traceUpperGlassPath(context, g) {
+        context.beginPath();
+        context.moveTo(g.cx - g.outerHalfW, g.glassTopY);
+        context.bezierCurveTo(
+          g.cx - g.outerHalfW, g.glassTopY + (g.neckY - g.glassTopY) * 0.55,
+          g.cx - g.neckHalfW, g.neckY - (g.neckY - g.glassTopY) * 0.25,
+          g.cx - g.neckHalfW, g.neckY
+        );
+        context.lineTo(g.cx + g.neckHalfW, g.neckY);
+        context.bezierCurveTo(
+          g.cx + g.neckHalfW, g.neckY - (g.neckY - g.glassTopY) * 0.25,
+          g.cx + g.outerHalfW, g.glassTopY + (g.neckY - g.glassTopY) * 0.55,
+          g.cx + g.outerHalfW, g.glassTopY
+        );
+        context.closePath();
+      }
+
+      function traceLowerGlassPath(context, g) {
+        context.beginPath();
+        context.moveTo(g.cx - g.neckHalfW, g.neckY);
+        context.bezierCurveTo(
+          g.cx - g.neckHalfW, g.neckY + (g.glassBottomY - g.neckY) * 0.25,
+          g.cx - g.outerHalfW, g.glassBottomY - (g.glassBottomY - g.neckY) * 0.55,
+          g.cx - g.outerHalfW, g.glassBottomY
+        );
+        context.lineTo(g.cx + g.outerHalfW, g.glassBottomY);
+        context.bezierCurveTo(
+          g.cx + g.outerHalfW, g.glassBottomY - (g.glassBottomY - g.neckY) * 0.55,
+          g.cx + g.neckHalfW, g.neckY + (g.glassBottomY - g.neckY) * 0.25,
+          g.cx + g.neckHalfW, g.neckY
+        );
+        context.closePath();
+      }
+
+      /**
+       * 砂粒の質感テクスチャ描画
+       */
+      function drawSandTexture(context, g, isUpper, topY, bottomY, palette, nowSec) {
+        const height = bottomY - topY;
+        if (height <= 3 || sandGrains.length === 0) return;
+
+        const tex = settings.texture;
+        const limit = Math.min(sandGrains.length, tex === 'silky' ? 420 : (tex === 'crystal' ? 160 : 280));
+
+        context.save();
+        for (let i = 0; i < limit; i++) {
+          const grain = sandGrains[i];
+          if (grain.isUpper !== isUpper) continue;
+
+          const gy = topY + grain.ry * height;
+          const halfW = isUpper
+            ? getUpperInnerHalfWidth(gy, g)
+            : getLowerInnerHalfWidth(gy, g);
+
+          const gx = g.cx + grain.rx * (halfW - 2);
+
+          if (tex === 'luminous') {
+            const twinkle = 0.22 + 0.78 * (0.5 + 0.5 * Math.sin(nowSec * grain.speed + grain.phase));
+            context.globalAlpha = isRunning ? twinkle * 0.88 : twinkle * 0.48;
+            context.fillStyle = grain.shade > 0.35 ? '#ffffff' : palette.top;
+            context.beginPath();
+            context.arc(gx, gy, grain.sizeFactor * 1.15, 0, Math.PI * 2);
+            context.fill();
+          } else if (tex === 'silky') {
+            context.globalAlpha = 0.24 + grain.shade * 0.22;
+            context.fillStyle = grain.shade > 0.5 ? palette.top : palette.deep;
+            context.beginPath();
+            context.arc(gx, gy, grain.sizeFactor * 0.65, 0, Math.PI * 2);
+            context.fill();
+          } else if (tex === 'crystal') {
+            const glint = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(nowSec * (grain.speed * 0.8) + grain.phase));
+            context.globalAlpha = isRunning ? glint * 0.9 : glint * 0.58;
+            context.fillStyle = grain.shade > 0.45 ? '#ffffff' : palette.top;
+            const r = grain.sizeFactor * 1.9;
+            context.save();
+            context.translate(gx, gy);
+            context.rotate(grain.angle);
+            context.beginPath();
+            context.moveTo(0, -r);
+            context.lineTo(r * 0.72, 0);
+            context.lineTo(0, r);
+            context.lineTo(-r * 0.72, 0);
+            context.closePath();
+            context.fill();
+            context.restore();
+          }
+        }
+        context.restore();
+      }
+
+      /**
+       * 砂時計全体を描画
+       */
+      function drawHourglass(nowMs) {
+        if (!ctx) return;
+        const nowSec = (nowMs || performance.now()) / 1000;
+        const g = getHourglassGeometry();
+
+        const palette = {
+          top: mixWithWhite(settings.sandColor, 0.68),
+          mid: settings.sandColor,
+          deep: adjustBrightness(settings.sandColor, 0.55),
+          glow: hexToRgba(settings.sandColor, isCompleted ? 0.5 : 0.3),
+          glassTint: hexToRgba(settings.sandColor, 0.06),
+          glassStroke: mixWithWhite(settings.sandColor, 0.55),
+          frameBase: adjustBrightness(settings.bgColor, 0.78),
+          frameMid: mixWithWhite(settings.bgColor, 0.14)
+        };
+
+        ctx.clearRect(0, 0, g.w, g.h);
+
+        const remainingRatio = Math.max(0, Math.min(1, remainingMs / Math.max(1, totalDurationMs)));
+        const elapsedRatio = 1 - remainingRatio;
+
+        // 0. 背後のオーラ発光
+        ctx.save();
+        const auraGrad = ctx.createRadialGradient(
+          g.cx, g.neckY, g.neckHalfW,
+          g.cx, g.neckY, g.frameWidth * 0.74
+        );
+        auraGrad.addColorStop(0, palette.glow);
+        auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = auraGrad;
+        ctx.fillRect(0, 0, g.w, g.h);
+        ctx.restore();
+
+        // 1. ガラス内部の淡いティント
+        ctx.save();
+        traceUpperGlassPath(ctx, g);
+        ctx.fillStyle = palette.glassTint;
+        ctx.fill();
+        traceLowerGlassPath(ctx, g);
+        ctx.fillStyle = palette.glassTint;
+        ctx.fill();
+        ctx.restore();
+
+        // 2. 上部の砂
+        if (remainingRatio > 0.001) {
+          const upperHeight = g.neckY - g.glassTopY;
+          const sandTopY = g.glassTopY + upperHeight * (1 - Math.pow(remainingRatio, 0.85));
+          const surfaceHalfW = getUpperInnerHalfWidth(sandTopY, g);
+          const dipDepth = Math.min(7, surfaceHalfW * 0.16) * Math.min(1, remainingRatio * 4);
+
+          ctx.save();
+          traceUpperGlassPath(ctx, g);
+          ctx.clip();
+
+          const upperGrad = ctx.createLinearGradient(0, sandTopY, 0, g.neckY);
+          upperGrad.addColorStop(0, palette.top);
+          upperGrad.addColorStop(0.45, palette.mid);
+          upperGrad.addColorStop(1, palette.deep);
+
+          ctx.beginPath();
+          ctx.moveTo(g.cx - surfaceHalfW - 4, sandTopY);
+          ctx.quadraticCurveTo(g.cx, sandTopY + dipDepth, g.cx + surfaceHalfW + 4, sandTopY);
+          ctx.lineTo(g.cx + g.outerHalfW + 4, g.neckY + 2);
+          ctx.lineTo(g.cx - g.outerHalfW - 4, g.neckY + 2);
+          ctx.closePath();
+
+          ctx.fillStyle = upperGrad;
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(g.cx - surfaceHalfW, sandTopY);
+          ctx.quadraticCurveTo(g.cx, sandTopY + dipDepth, g.cx + surfaceHalfW, sandTopY);
+          ctx.stroke();
+
+          drawSandTexture(ctx, g, true, sandTopY + 2, g.neckY, palette, nowSec);
+          ctx.restore();
+        }
+
+        // 3. くびれから落ちる砂の糸 ＆ パーティクル
+        ctx.save();
+        traceLowerGlassPath(ctx, g);
+        ctx.clip();
+
+        if (isRunning && remainingMs > 0) {
+          const shimmer = 0.75 + 0.25 * Math.sin(nowSec * 14);
+          const streamGrad = ctx.createLinearGradient(0, g.neckY, 0, g.glassBottomY - 6);
+          streamGrad.addColorStop(0, '#ffffff');
+          streamGrad.addColorStop(0.35, palette.top);
+          streamGrad.addColorStop(1, palette.mid);
+
+          ctx.globalAlpha = shimmer;
+          ctx.strokeStyle = streamGrad;
+          ctx.lineWidth = settings.texture === 'silky' ? 1.25 : 1.65;
+          ctx.beginPath();
+          ctx.moveTo(g.cx, g.neckY);
+          ctx.lineTo(g.cx, g.glassBottomY - 4);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        for (let i = 0; i < fallingParticles.length; i++) {
+          const p = fallingParticles[i];
+          ctx.globalAlpha = p.alpha;
+          ctx.fillStyle = p.shade > 0.35 ? '#ffffff' : palette.top;
+          if (settings.texture === 'crystal') {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.angle);
+            ctx.beginPath();
+            ctx.moveTo(0, -p.radius);
+            ctx.lineTo(p.radius * 0.72, 0);
+            ctx.lineTo(0, p.radius);
+            ctx.lineTo(-p.radius * 0.72, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          } else {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+
+        // 4. 下部に積もる砂の山
+        if (elapsedRatio > 0.001) {
+          const lowerHeight = g.glassBottomY - g.neckY;
+          const pileHeight = lowerHeight * 0.85 * Math.pow(elapsedRatio, 0.78);
+          const baseY = g.glassBottomY;
+          const peakY = Math.max(g.neckY + 5, baseY - pileHeight);
+          const edgeY = Math.min(baseY, peakY + Math.min(22, pileHeight * 0.48));
+          const pileTopHalfW = getLowerInnerHalfWidth(edgeY, g);
+
+          ctx.save();
+          traceLowerGlassPath(ctx, g);
+          ctx.clip();
+
+          const lowerGrad = ctx.createLinearGradient(0, peakY, 0, baseY);
+          lowerGrad.addColorStop(0, palette.top);
+          lowerGrad.addColorStop(0.38, palette.mid);
+          lowerGrad.addColorStop(1, palette.deep);
+
+          ctx.beginPath();
+          ctx.moveTo(g.cx - g.outerHalfW - 4, baseY + 2);
+          ctx.lineTo(g.cx - pileTopHalfW - 3, edgeY);
+          ctx.quadraticCurveTo(g.cx, peakY - 3, g.cx + pileTopHalfW + 3, edgeY);
+          ctx.lineTo(g.cx + g.outerHalfW + 4, baseY + 2);
+          ctx.closePath();
+
+          ctx.fillStyle = lowerGrad;
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(g.cx - pileTopHalfW, edgeY);
+          ctx.quadraticCurveTo(g.cx, peakY - 3, g.cx + pileTopHalfW, edgeY);
+          ctx.stroke();
+
+          drawSandTexture(ctx, g, false, peakY, baseY, palette, nowSec);
+          ctx.restore();
+        }
+
+        // 5. ガラス輪郭線とクリスタル反射光
+        ctx.save();
+        ctx.strokeStyle = palette.glassStroke;
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(g.cx - g.outerHalfW, g.glassTopY);
+        ctx.bezierCurveTo(
+          g.cx - g.outerHalfW, g.glassTopY + (g.neckY - g.glassTopY) * 0.55,
+          g.cx - g.neckHalfW, g.neckY - (g.neckY - g.glassTopY) * 0.25,
+          g.cx - g.neckHalfW, g.neckY
+        );
+        ctx.bezierCurveTo(
+          g.cx - g.neckHalfW, g.neckY + (g.glassBottomY - g.neckY) * 0.25,
+          g.cx - g.outerHalfW, g.glassBottomY - (g.glassBottomY - g.neckY) * 0.55,
+          g.cx - g.outerHalfW, g.glassBottomY
+        );
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(g.cx + g.outerHalfW, g.glassTopY);
+        ctx.bezierCurveTo(
+          g.cx + g.outerHalfW, g.glassTopY + (g.neckY - g.glassTopY) * 0.55,
+          g.cx + g.neckHalfW, g.neckY - (g.neckY - g.glassTopY) * 0.25,
+          g.cx + g.neckHalfW, g.neckY
+        );
+        ctx.bezierCurveTo(
+          g.cx + g.neckHalfW, g.neckY + (g.glassBottomY - g.neckY) * 0.25,
+          g.cx + g.outerHalfW, g.glassBottomY - (g.glassBottomY - g.neckY) * 0.55,
+          g.cx + g.outerHalfW, g.glassBottomY
+        );
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.28;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(g.cx - g.outerHalfW + 6, g.glassTopY + 10);
+        ctx.bezierCurveTo(
+          g.cx - g.outerHalfW + 6, g.glassTopY + (g.neckY - g.glassTopY) * 0.45,
+          g.cx - g.neckHalfW - 3.5, g.neckY - 14,
+          g.cx - g.neckHalfW - 3.5, g.neckY - 6
+        );
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(g.cx - g.neckHalfW - 3.5, g.neckY + 8);
+        ctx.bezierCurveTo(
+          g.cx - g.neckHalfW - 3.5, g.neckY + 18,
+          g.cx - g.outerHalfW + 6, g.glassBottomY - (g.glassBottomY - g.neckY) * 0.45,
+          g.cx - g.outerHalfW + 6, g.glassBottomY - 10
+        );
+        ctx.stroke();
+        ctx.restore();
+
+        // 6. 上下フレームキャップ
+        drawDecorativeCap(ctx, g.cx - g.halfFrameW, g.topCapY, g.frameWidth, g.capHeight, true, palette);
+        drawDecorativeCap(ctx, g.cx - g.halfFrameW, g.bottomCapY, g.frameWidth, g.capHeight, false, palette);
+      }
+
+      function drawDecorativeCap(context, x, y, width, height, isTop, palette) {
+        context.save();
+        const r = height * 0.44;
+
+        const capGrad = context.createLinearGradient(x, y, x + width, y);
+        capGrad.addColorStop(0, palette.frameBase);
+        capGrad.addColorStop(0.5, palette.frameMid);
+        capGrad.addColorStop(1, palette.frameBase);
+
+        roundRect(context, x, y, width, height, r);
+        context.fillStyle = capGrad;
+        context.fill();
+
+        context.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+        context.lineWidth = 1;
+        context.stroke();
+
+        const trimY = isTop ? y + height - 3.5 : y + 3.5;
+        const trimGrad = context.createLinearGradient(x + 12, trimY, x + width - 12, trimY);
+        trimGrad.addColorStop(0, 'rgba(212, 175, 55, 0.1)');
+        trimGrad.addColorStop(0.5, '#d4af37');
+        trimGrad.addColorStop(1, 'rgba(212, 175, 55, 0.1)');
+
+        context.strokeStyle = trimGrad;
+        context.lineWidth = 1.2;
+        context.beginPath();
+        context.moveTo(x + 10, trimY);
+        context.lineTo(x + width - 10, trimY);
+        context.stroke();
+
+        context.restore();
+      }
+
+      function roundRect(context, x, y, width, height, radius) {
+        const r = Math.min(radius, width * 0.5, height * 0.5);
+        context.beginPath();
+        context.moveTo(x + r, y);
+        context.lineTo(x + width - r, y);
+        context.quadraticCurveTo(x + width, y, x + width, y + r);
+        context.lineTo(x + width, y + height - r);
+        context.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+        context.lineTo(x + r, y + height);
+        context.quadraticCurveTo(x, y + height, x, y + height - r);
+        context.lineTo(x, y + r);
+        context.quadraticCurveTo(x, y, x + r, y);
+        context.closePath();
+      }
+
+      /**
+       * 背景の静かな浮遊光パーティクル描画
+       */
+      function drawAmbientParticles(dtSeconds, nowSec) {
+        if (!ambientCtx) return;
+        const w = window.innerWidth || 360;
+        const h = window.innerHeight || 640;
+        ambientCtx.clearRect(0, 0, w, h);
+
+        const lightTint = mixWithWhite(settings.sandColor, 0.65);
+
+        for (let i = 0; i < ambientOrbs.length; i++) {
+          const orb = ambientOrbs[i];
+          orb.x += orb.vx * dtSeconds;
+          orb.y += orb.vy * dtSeconds;
+
+          if (orb.y < -0.05) {
+            orb.y = 1.05;
+            orb.x = Math.random();
+          }
+          if (orb.x < -0.05) orb.x = 1.05;
+          if (orb.x > 1.05) orb.x = -0.05;
+
+          const pulse = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(nowSec * 1.4 + orb.phase));
+          ambientCtx.globalAlpha = orb.alpha * pulse;
+          ambientCtx.fillStyle = i % 3 === 0 ? '#ffffff' : lightTint;
+          ambientCtx.beginPath();
+          ambientCtx.arc(orb.x * w, orb.y * h, orb.r, 0, Math.PI * 2);
+          ambientCtx.fill();
+        }
+        ambientCtx.globalAlpha = 1;
+      }
+
+      /**
+       * アニメーションメインループ
+       */
+      function tick(now) {
+        if (lastFrameTime === null) {
+          lastFrameTime = now;
+        }
+        const dtMs = Math.max(0, Math.min(100, now - lastFrameTime));
+        const dtSeconds = dtMs / 1000;
+        lastFrameTime = now;
+
+        if (isRunning && !isCompleted) {
+          remainingMs -= dtMs;
+          if (remainingMs <= 0) {
+            remainingMs = 0;
+            isRunning = false;
+            isCompleted = true;
+            releaseWakeLock();
+            syncTimerUI();
+            autoAdvanceTrackerSlot();
+            playHealingSound(settings.sound);
+          } else if (timeDisplay) {
+            const nextStr = formatTime(remainingMs);
+            if (timeDisplay.textContent !== nextStr) {
+              timeDisplay.textContent = nextStr;
+            }
+          }
+        }
+
+        const g = getHourglassGeometry();
+        updateFallingParticles(dtSeconds, g);
+        drawHourglass(now);
+        drawAmbientParticles(dtSeconds, now / 1000);
+
+        requestAnimationFrame(tick);
+      }
+
+      // モーダル開閉制御
+      function openSettingsModal() {
+        if (!settingsModal) return;
+        settingsModal.classList.remove('hidden');
+        settingsModal.classList.add('flex');
+      }
+
+      function closeSettingsModal() {
+        if (!settingsModal) return;
+        stopOngoingAudio();
+        settingsModal.classList.add('hidden');
+        settingsModal.classList.remove('flex');
+      }
+
+      // イベント登録（すべて安全にアタッチ）
+      if (toggleBtn) toggleBtn.addEventListener('click', toggleTimer);
+      if (resetBtn) resetBtn.addEventListener('click', resetTimer);
+      if (hourglassSection) hourglassSection.addEventListener('click', toggleTimer);
+
+      if (enterMiniBtn) enterMiniBtn.addEventListener('click', () => setMiniMode(true));
+      if (exitMiniBtn) exitMiniBtn.addEventListener('click', () => setMiniMode(false));
+
+      if (openSettingsBtn) openSettingsBtn.addEventListener('click', openSettingsModal);
+      if (closeSettingsBtn) closeSettingsBtn.addEventListener('click', closeSettingsModal);
+      if (doneSettingsBtn) doneSettingsBtn.addEventListener('click', closeSettingsModal);
+      if (settingsModal) {
+        settingsModal.addEventListener('click', (e) => {
+          if (e.target === settingsModal) closeSettingsModal();
+        });
+      }
+
+      // 時間設定イベント
+      presetMinButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          updateDuration(Number(btn.dataset.min), 0);
+        });
+      });
+
+      if (decMinBtn) {
+        decMinBtn.addEventListener('click', () => {
+          const nextMin = Math.max(0, settings.durationMinutes - 1);
+          const nextSec = (nextMin === 0 && settings.durationSeconds === 0) ? 1 : settings.durationSeconds;
+          updateDuration(nextMin, nextSec);
+        });
+      }
+
+      if (incMinBtn) {
+        incMinBtn.addEventListener('click', () => {
+          updateDuration(settings.durationMinutes + 1, settings.durationSeconds);
+        });
+      }
+
+      if (customMinInput) {
+        customMinInput.addEventListener('change', (e) => {
+          updateDuration(e.target.value, settings.durationSeconds);
+        });
+      }
+
+      if (decSecBtn) {
+        decSecBtn.addEventListener('click', () => {
+          if (settings.durationSeconds > 0) {
+            updateDuration(settings.durationMinutes, settings.durationSeconds - 1);
+          } else if (settings.durationMinutes > 0) {
+            updateDuration(settings.durationMinutes - 1, 59);
+          }
+        });
+      }
+
+      if (incSecBtn) {
+        incSecBtn.addEventListener('click', () => {
+          if (settings.durationSeconds < 59) {
+            updateDuration(settings.durationMinutes, settings.durationSeconds + 1);
+          } else if (settings.durationMinutes < 60) {
+            updateDuration(settings.durationMinutes + 1, 0);
+          }
+        });
+      }
+
+      if (customSecInput) {
+        customSecInput.addEventListener('change', (e) => {
+          updateDuration(settings.durationMinutes, e.target.value);
+        });
+      }
+
+      // カラー設定イベント
+      colorPresetButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = COLOR_PRESETS[btn.dataset.colorPreset];
+          if (preset) {
+            settings.sandColor = preset.sand;
+            settings.bgColor = preset.bg;
+            saveSettings();
+            applyVisualSettings();
+            setupPwaAssets();
+          }
+        });
+      });
+
+      if (sandColorPicker) {
+        sandColorPicker.addEventListener('input', (e) => {
+          settings.sandColor = e.target.value;
+          saveSettings();
+          applyVisualSettings();
+          setupPwaAssets();
+        });
+      }
+
+      if (bgColorPicker) {
+        bgColorPicker.addEventListener('input', (e) => {
+          settings.bgColor = e.target.value;
+          saveSettings();
+          applyVisualSettings();
+          setupPwaAssets();
+        });
+      }
+
+      // 砂の質感設定イベント
+      textureButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          settings.texture = btn.dataset.texture;
+          saveSettings();
+          applyVisualSettings();
+        });
+      });
+
+      // 終了音設定イベント
+      soundButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          settings.sound = btn.dataset.sound;
+          saveSettings();
+          applyVisualSettings();
+          if (settings.sound !== 'silent' && settings.sound !== 'customAudio' && settings.sound !== 'tts') {
+            playHealingSound(settings.sound);
+          }
+        });
+      });
+
+      if (testSoundBtn) {
+        testSoundBtn.addEventListener('click', () => {
+          playHealingSound(settings.sound === 'silent' ? 'crystalBowl' : settings.sound);
+        });
+      }
+
+      // 録音ファイル選択イベント
+      if (audioFileInput) {
+        audioFileInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = reader.result;
+            if (typeof dataUrl === 'string') {
+              customAudioDataUrl = dataUrl;
+              customAudioFileName = file.name;
+              customAudioPersisted = false;
+
+              if (file.size <= MAX_PERSIST_AUDIO_BYTES) {
+                try {
+                  window.localStorage.setItem(
+                    STORAGE_KEY_CUSTOM_AUDIO,
+                    JSON.stringify({ fileName: file.name, dataUrl })
+                  );
+                  customAudioPersisted = true;
+                } catch (err) {
+                  customAudioPersisted = false;
+                }
+              } else {
+                try {
+                  window.localStorage.removeItem(STORAGE_KEY_CUSTOM_AUDIO);
+                } catch (err) {}
+              }
+
+              syncAudioFileStatusUI();
+              playHealingSound('customAudio');
+            }
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      if (clearAudioFileBtn) {
+        clearAudioFileBtn.addEventListener('click', () => {
+          stopOngoingAudio();
+          customAudioDataUrl = null;
+          customAudioFileName = '';
+          customAudioPersisted = false;
+          if (audioFileInput) audioFileInput.value = '';
+          try {
+            window.localStorage.removeItem(STORAGE_KEY_CUSTOM_AUDIO);
+          } catch (e) {}
+          syncAudioFileStatusUI();
+        });
+      }
+
+      // TTS読み上げテキスト入力イベント
+      if (ttsTextInput) {
+        ttsTextInput.addEventListener('input', (e) => {
+          settings.ttsText = e.target.value;
+          saveSettings();
+        });
+      }
+
+      // 記録トラッカー設定イベント
+      trackerCountButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          settings.trackerCount = Number(btn.dataset.count);
+          saveSettings();
+          applyVisualSettings();
+        });
+      });
+
+      trackerLabelButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          settings.trackerLabelMode = btn.dataset.labelMode;
+          saveSettings();
+          applyVisualSettings();
+        });
+      });
+
+      if (resetTrackerBtn) {
+        resetTrackerBtn.addEventListener('click', () => {
+          trackerItems.fill(false);
+          saveTracker();
+          renderTrackerUI();
+        });
+      }
+
+      window.addEventListener('resize', resizeCanvases);
+      window.addEventListener('orientationchange', () => {
+        setTimeout(resizeCanvases, 120);
+      });
+
+      // 起動時初期化
+      loadState();
+      initParticleSeeds();
+      setupPwaAssets();
+      applyVisualSettings();
+      syncTimerUI();
+      resizeCanvases();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
