@@ -1210,7 +1210,7 @@
       const incSecBtn = document.getElementById('incSecBtn');
       const customSecInput = document.getElementById('customSecInput');
 
-      const colorPresetButtons = document.querySelectorAll('.color-preset-btn');
+      const colorPresetButtons = document.querySelectorAll('.color-btn');
       const sandColorPicker = document.getElementById('sandColorPicker');
       const bgColorPicker = document.getElementById('bgColorPicker');
 
@@ -1258,7 +1258,6 @@
           const gain = ctxAudio.createGain();
           osc.type = 'sine';
           osc.frequency.setValueAtTime(120, ctxAudio.currentTime);
-          // 聞こえないレベルの極小ゲイン（完全無音に近い維持信号）
           gain.gain.setValueAtTime(0.00001, ctxAudio.currentTime);
           osc.connect(gain);
           gain.connect(ctxAudio.destination);
@@ -1449,7 +1448,6 @@
               renderPipFrame();
             }
           } else if (isPipActive) {
-            // バックグラウンド移行時も即座に1フレーム描画しておく
             renderPipFrame();
           }
         });
