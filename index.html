@@ -18,14 +18,22 @@
   <link id="appIconLink" rel="icon" type="image/svg+xml" href="" />
   <link id="manifestLink" rel="manifest" href="" />
 
-  <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    /* システム明朝体とクリーンな数字フォント（完全オフライン動作保証） */
-    body {
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      width: 100%;
+      color: #f8fafc;
       font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', Georgia, serif;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
       overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
     }
 
     .font-num {
@@ -37,12 +45,341 @@
       font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, sans-serif;
     }
 
-    /* 背景グラデーションの滑らかな変化 */
-    #appBg {
-      transition: background 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    .hidden {
+      display: none !important;
     }
 
-    /* 完了時の静かな呼吸アニメーション */
+    #appBg {
+      position: fixed;
+      inset: 0;
+      z-index: -20;
+      transition: background 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+      background: radial-gradient(circle at 50% 34%, #113264 0%, #071630 56%, #020712 100%);
+    }
+
+    #ambientCanvas {
+      position: fixed;
+      inset: 0;
+      z-index: -10;
+      pointer-events: none;
+      width: 100%;
+      height: 100%;
+    }
+
+    #pipCanvas {
+      display: none;
+    }
+
+    #pipVideo {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+      z-index: -50;
+    }
+
+    #mainContainer {
+      min-height: 100dvh;
+      width: 100%;
+      max-width: 28rem;
+      margin: 0 auto;
+      padding: 0.75rem 1rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      transition: all 0.3s ease;
+    }
+
+    #mainContainer.mini-pad {
+      padding: 0.5rem 0.625rem;
+    }
+
+    @media (min-width: 640px) {
+      #mainContainer:not(.mini-pad) {
+        padding-top: 1.25rem;
+        padding-bottom: 1.25rem;
+      }
+    }
+
+    #topHeader {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.375rem;
+      padding-top: 0.125rem;
+    }
+
+    .left-btn-group {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      flex-shrink: 0;
+    }
+
+    .glass-panel {
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.375rem 0.625rem;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: rgba(241, 245, 249, 0.92);
+      font-size: 0.72rem;
+      line-height: 1;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    .pill-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .pill-btn:active {
+      transform: scale(0.95);
+    }
+
+    .pill-btn.pip-active {
+      background: rgba(14, 165, 233, 0.35);
+      border-color: rgba(125, 211, 252, 0.7);
+      color: #ffffff;
+    }
+
+    #openSettingsBtn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.375rem 0.75rem;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      font-size: 0.72rem;
+      font-weight: 500;
+      line-height: 1;
+      flex-shrink: 0;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    #openSettingsBtn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    #openSettingsBtn:active {
+      transform: scale(0.95);
+    }
+
+    #currentConfigBadge {
+      font-size: 0.75rem;
+      color: rgba(226, 232, 240, 0.88);
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 0 0.25rem;
+      text-align: center;
+    }
+
+    #miniTopBar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.375rem;
+      padding-top: 0.125rem;
+    }
+
+    #hourglassSection {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      min-height: 210px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0.125rem 0;
+      cursor: pointer;
+    }
+
+    #canvasWrapper {
+      width: 230px;
+      height: 305px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+    }
+
+    #canvasWrapper.mini-size {
+      width: 170px;
+      height: 225px;
+    }
+
+    @media (min-width: 640px) {
+      #canvasWrapper:not(.mini-size) {
+        width: 260px;
+        height: 345px;
+      }
+    }
+
+    #hourglassCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #controlSection {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    #timeDisplay {
+      font-size: 2.25rem;
+      font-weight: 200;
+      letter-spacing: 0.08em;
+      line-height: 1.1;
+      color: #ffffff;
+      text-shadow: 0 0 16px rgba(125, 211, 252, 0.3);
+      transition: all 0.2s ease;
+    }
+
+    #timeDisplay.mini-time {
+      font-size: 1.875rem;
+    }
+
+    @media (min-width: 640px) {
+      #timeDisplay:not(.mini-time) {
+        font-size: 3rem;
+      }
+    }
+
+    #mainButtonsRow {
+      width: 100%;
+      max-width: 290px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.625rem;
+    }
+
+    #toggleBtn {
+      flex: 1;
+      padding: 0.65rem 1.25rem;
+      border-radius: 1rem;
+      background: rgba(14, 165, 233, 0.8);
+      color: #ffffff;
+      font-size: 0.95rem;
+      letter-spacing: 0.16em;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      box-shadow: 0 4px 20px rgba(14, 165, 233, 0.28);
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    #toggleBtn:hover {
+      filter: brightness(1.08);
+    }
+
+    #toggleBtn:active {
+      transform: scale(0.98);
+    }
+
+    #resetBtn {
+      padding: 0.65rem 1.1rem;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(241, 245, 249, 0.92);
+      font-size: 0.95rem;
+      letter-spacing: 0.12em;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    #resetBtn:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    #resetBtn:active {
+      transform: scale(0.98);
+    }
+
+    #trackerSection {
+      width: 100%;
+      max-width: 350px;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      padding: 0.625rem 0.875rem;
+    }
+
+    .tracker-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      margin-bottom: 0.5rem;
+    }
+
+    #resetTrackerBtn {
+      font-size: 0.6875rem;
+      color: rgba(203, 213, 225, 0.72);
+      background: none;
+      border: none;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      padding: 0 0.25rem;
+      cursor: pointer;
+    }
+
+    #resetTrackerBtn:hover {
+      color: #ffffff;
+    }
+
+    #trackerGrid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.375rem;
+    }
+
+    .tracker-slot-btn {
+      padding: 0.375rem 0.25rem;
+      border-radius: 0.75rem;
+      font-size: 0.6875rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      transition: all 0.15s ease;
+      cursor: pointer;
+    }
+
+    .tracker-slot-btn.checked {
+      background: rgba(56, 189, 248, 0.25);
+      border: 1px solid rgba(125, 211, 252, 0.6);
+      color: #ffffff;
+      font-weight: 500;
+    }
+
+    .tracker-slot-btn.unchecked {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: rgba(203, 213, 225, 0.75);
+    }
+
     @keyframes sacred-breathe {
       0%, 100% {
         opacity: 1;
@@ -60,71 +397,421 @@
       animation: sacred-breathe 2.8s ease-in-out infinite;
     }
 
-    /* ガラスモーフィズムパネル */
-    .glass-panel {
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+    /* モーダル */
+    #settingsModal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(4px);
     }
 
-    /* カスタムスクロールバー（設定モーダル内） */
-    .custom-scroll::-webkit-scrollbar {
+    #settingsModal.open {
+      display: flex;
+    }
+
+    @media (min-width: 640px) {
+      #settingsModal.open {
+        align-items: center;
+        padding: 1rem;
+      }
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 28rem;
+      max-height: 90dvh;
+      display: flex;
+      flex-direction: column;
+      border-radius: 1.5rem 1.5rem 0 0;
+      background: rgba(15, 23, 42, 0.97);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #f1f5f9;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+    }
+
+    @media (min-width: 640px) {
+      .modal-card {
+        border-radius: 1.5rem;
+      }
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 500;
+      color: #ffffff;
+    }
+
+    #closeSettingsBtn {
+      padding: 0.5rem;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.1);
+      border: none;
+      color: #e2e8f0;
+      display: inline-flex;
+      cursor: pointer;
+    }
+
+    .modal-body {
+      padding: 1.25rem;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .modal-body::-webkit-scrollbar {
       width: 5px;
     }
-    .custom-scroll::-webkit-scrollbar-track {
-      background: rgba(255, 255, 255, 0.03);
-    }
-    .custom-scroll::-webkit-scrollbar-thumb {
+    .modal-body::-webkit-scrollbar-thumb {
       background: rgba(255, 255, 255, 0.18);
       border-radius: 9999px;
     }
 
-    /* カラーピッカーの見た目調整 */
+    .section-label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #bae6fd;
+      letter-spacing: 0.04em;
+    }
+
+    .row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .grid-6 {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 0.375rem;
+      margin-top: 0.5rem;
+    }
+
+    .grid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.375rem;
+      margin-top: 0.375rem;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.625rem;
+      margin-top: 0.5rem;
+    }
+
+    .opt-btn {
+      padding: 0.5rem 0.375rem;
+      border-radius: 0.75rem;
+      font-size: 0.75rem;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #e2e8f0;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .opt-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .opt-btn.active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: rgba(125, 211, 252, 0.65);
+      color: #ffffff;
+      font-weight: 500;
+    }
+
+    .stepper-box {
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+      padding: 0.625rem;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .stepper-caption {
+      font-size: 0.6875rem;
+      color: #cbd5e1;
+      text-align: center;
+    }
+
+    .stepper-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.375rem;
+    }
+
+    .step-btn {
+      width: 2rem;
+      height: 2.25rem;
+      border-radius: 0.75rem;
+      background: rgba(255, 255, 255, 0.1);
+      border: none;
+      color: #ffffff;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+
+    .step-input {
+      width: 3.5rem;
+      height: 2.25rem;
+      text-align: center;
+      border-radius: 0.75rem;
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      font-size: 0.875rem;
+    }
+
+    .color-btn {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem;
+      border-radius: 0.75rem;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #f1f5f9;
+      font-size: 0.6875rem;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .color-dot {
+      width: 1rem;
+      height: 1rem;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+    }
+
+    .picker-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.625rem;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 0.75rem;
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+
     input[type="color"] {
       -webkit-appearance: none;
       border: none;
       padding: 0;
       background: none;
+      width: 2.25rem;
+      height: 1.75rem;
+      cursor: pointer;
     }
+
     input[type="color"]::-webkit-color-swatch-wrapper {
       padding: 0;
     }
+
     input[type="color"]::-webkit-color-swatch {
       border: 1px solid rgba(255, 255, 255, 0.35);
       border-radius: 0.65rem;
     }
+
+    .texture-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      padding: 0.625rem;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+
+    .texture-btn.active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: rgba(125, 211, 252, 0.65);
+      color: #ffffff;
+    }
+
+    .sound-btn {
+      padding: 0.625rem;
+      border-radius: 0.75rem;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      text-align: left;
+      color: #ffffff;
+      cursor: pointer;
+    }
+
+    .sound-btn.active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: rgba(125, 211, 252, 0.65);
+    }
+
+    .sound-sub {
+      font-size: 0.625rem;
+      color: rgba(203, 213, 225, 0.75);
+      margin-top: 0.125rem;
+    }
+
+    #testSoundBtn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      background: rgba(14, 165, 233, 0.25);
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      color: #e0f2fe;
+      font-size: 0.6875rem;
+      cursor: pointer;
+    }
+
+    .sub-panel {
+      margin-top: 0.5rem;
+      padding: 0.75rem;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(125, 211, 252, 0.25);
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .file-pick-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.375rem 0.75rem;
+      border-radius: 0.75rem;
+      background: rgba(14, 165, 233, 0.3);
+      border: 1px solid rgba(125, 211, 252, 0.4);
+      font-size: 0.75rem;
+      color: #ffffff;
+      cursor: pointer;
+    }
+
+    #clearAudioFileBtn {
+      font-size: 0.6875rem;
+      color: rgba(203, 213, 225, 0.75);
+      background: none;
+      border: none;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
+    #audioFileStatus {
+      margin: 0;
+      font-size: 0.6875rem;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+
+    #ttsTextInput {
+      width: 100%;
+      padding: 0.5rem 0.75rem;
+      border-radius: 0.75rem;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      font-size: 0.75rem;
+      resize: none;
+    }
+
+    .hint-box {
+      padding: 0.75rem;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 0.6875rem;
+      line-height: 1.6;
+      color: rgba(203, 213, 225, 0.85);
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+    }
+
+    .hint-title {
+      font-weight: 500;
+      color: #bae6fd;
+      margin-bottom: 0.125rem;
+    }
+
+    .modal-footer {
+      padding: 0.875rem 1.25rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(15, 23, 42, 0.92);
+    }
+
+    #doneSettingsBtn {
+      width: 100%;
+      padding: 0.625rem;
+      border-radius: 1rem;
+      background: rgba(14, 165, 233, 0.85);
+      border: none;
+      color: #ffffff;
+      font-size: 0.875rem;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+    }
   </style>
 </head>
-<body class="min-h-[100dvh] w-full text-slate-50 antialiased">
+<body>
   <!-- 背景レイヤー -->
-  <div
-    id="appBg"
-    class="fixed inset-0 -z-20"
-    style="background: radial-gradient(circle at 50% 34%, #113264 0%, #071630 56%, #020712 100%);"
-  ></div>
+  <div id="appBg"></div>
 
   <!-- 浮遊光パーティクル背景 -->
-  <canvas id="ambientCanvas" class="fixed inset-0 -z-10 pointer-events-none w-full h-full"></canvas>
+  <canvas id="ambientCanvas"></canvas>
 
   <!-- PiP（ピクチャー・イン・ピクチャー）映像合成用の隠し要素 -->
-  <canvas id="pipCanvas" width="320" height="420" class="hidden"></canvas>
-  <video id="pipVideo" playsinline muted class="fixed w-px h-px opacity-0 pointer-events-none -z-50"></video>
+  <canvas id="pipCanvas" width="320" height="420"></canvas>
+  <video id="pipVideo" playsinline muted></video>
 
   <!-- メインコンテナ -->
-  <main
-    id="mainContainer"
-    class="min-h-[100dvh] w-full max-w-md mx-auto px-4 py-3 sm:py-5 flex flex-col items-center justify-between gap-2 transition-all duration-300"
-  >
-    <!-- 上部ツールバー（通常モード時表示） -->
-    <header id="topHeader" class="w-full flex items-center justify-between gap-1.5 pt-0.5">
-      <!-- 左側グループ：ミニ表示 ＆ PiP小窓 -->
-      <div class="flex items-center gap-1.5 shrink-0">
+  <main id="mainContainer">
+    <!-- 上部ツールバー -->
+    <header id="topHeader" class="font-ui">
+      <div class="left-btn-group">
         <button
           id="enterMiniBtn"
           type="button"
           title="砂時計と残り時間だけのコンパクト表示に切り替えます"
-          class="font-ui flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] active:scale-95 border border-white/15 text-slate-100/90 text-[11px] sm:text-xs transition-all duration-200 glass-panel cursor-pointer"
+          class="pill-btn"
         >
-          <svg class="w-3.5 h-3.5 opacity-80 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="4 14 10 14 10 20"></polyline>
             <polyline points="20 10 14 10 14 4"></polyline>
             <line x1="14" y1="10" x2="21" y2="3"></line>
@@ -137,9 +824,9 @@
           id="pipToggleBtn"
           type="button"
           title="他のアプリの上に小さな小窓（ピクチャー・イン・ピクチャー）で浮かべます"
-          class="font-ui flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] active:scale-95 border border-white/15 text-slate-100/90 text-[11px] sm:text-xs transition-all duration-200 glass-panel cursor-pointer"
+          class="pill-btn"
         >
-          <svg class="w-3.5 h-3.5 opacity-85 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2" y="4" width="20" height="16" rx="3"></rect>
             <rect x="12" y="11" width="7" height="6" rx="1.5" fill="currentColor" fill-opacity="0.35"></rect>
           </svg>
@@ -147,22 +834,14 @@
         </button>
       </div>
 
-      <!-- 現在の時間バッジ -->
-      <div
-        id="currentConfigBadge"
-        class="font-ui text-xs text-slate-200/85 tracking-wider truncate px-1 text-center"
-      >
-        5分
-      </div>
+      <div id="currentConfigBadge">5分</div>
 
-      <!-- カスタマイズ / 設定ボタン -->
       <button
         id="openSettingsBtn"
         type="button"
         aria-label="設定・色変更を開く"
-        class="font-ui flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.1] hover:bg-white/[0.18] active:scale-95 border border-white/25 text-white text-[11px] sm:text-xs font-medium shadow-sm transition-all duration-200 glass-panel cursor-pointer shrink-0"
       >
-        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"></circle>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
         </svg>
@@ -170,23 +849,13 @@
       </button>
     </header>
 
-    <!-- ミニ表示モード専用の控えめな上部バー（通常時は非表示） -->
-    <div id="miniTopBar" class="hidden w-full flex items-center justify-end gap-1.5 pt-0.5">
-      <button
-        id="miniPipBtn"
-        type="button"
-        title="PiP小窓に切り替えます"
-        class="font-ui flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-slate-100/85 text-[11px] transition-all glass-panel cursor-pointer"
-      >
+    <!-- ミニ表示モード専用の控えめな上部バー -->
+    <div id="miniTopBar" class="hidden font-ui">
+      <button id="miniPipBtn" type="button" title="PiP小窓に切り替えます" class="pill-btn">
         <span>PiP小窓</span>
       </button>
-      <button
-        id="exitMiniBtn"
-        type="button"
-        title="通常表示に戻す"
-        class="font-ui flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-slate-100/85 text-[11px] transition-all glass-panel cursor-pointer"
-      >
-        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <button id="exitMiniBtn" type="button" title="通常表示に戻す" class="pill-btn">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="15 3 21 3 21 9"></polyline>
           <polyline points="9 21 3 21 3 15"></polyline>
           <line x1="21" y1="3" x2="14" y2="10"></line>
@@ -196,440 +865,242 @@
       </button>
     </div>
 
-    <!-- 中央：砂時計キャンバスエリア（タップでも開始/一時停止可能） -->
-    <section
-      id="hourglassSection"
-      aria-label="砂時計ビジュアル"
-      class="relative w-full flex-1 min-h-[210px] flex items-center justify-center my-0.5 cursor-pointer"
-      title="タップで開始・一時停止"
-    >
-      <div
-        id="canvasWrapper"
-        class="w-[230px] sm:w-[260px] h-[305px] sm:h-[345px] relative flex items-center justify-center transition-all duration-300"
-      >
-        <canvas id="hourglassCanvas" class="w-full h-full block"></canvas>
+    <!-- 中央：砂時計キャンバスエリア -->
+    <section id="hourglassSection" aria-label="砂時計ビジュアル" title="タップで開始・一時停止">
+      <div id="canvasWrapper">
+        <canvas id="hourglassCanvas"></canvas>
       </div>
     </section>
 
-    <!-- カウントダウン表示（数字のみ） ＆ メイン操作ボタン -->
-    <section id="controlSection" class="w-full flex flex-col items-center gap-3">
-      <div aria-live="polite" class="flex flex-col items-center text-center">
-        <div
-          id="timeDisplay"
-          class="font-num text-4xl sm:text-5xl font-extralight tracking-[0.08em] text-white drop-shadow-[0_0_16px_rgba(125,211,252,0.3)] transition-all"
-        >
-          05:00
-        </div>
+    <!-- カウントダウン表示 ＆ メイン操作ボタン -->
+    <section id="controlSection">
+      <div aria-live="polite">
+        <div id="timeDisplay" class="font-num">05:00</div>
       </div>
 
-      <!-- スタート・一時停止 ＆ リセット -->
-      <div id="mainButtonsRow" class="w-full max-w-[290px] flex items-center justify-center gap-2.5">
-        <button
-          id="toggleBtn"
-          type="button"
-          class="flex-1 py-2.5 sm:py-3 px-5 rounded-2xl bg-sky-500/80 hover:bg-sky-400/90 active:scale-[0.98] text-white font-normal text-sm sm:text-base tracking-[0.16em] border border-white/30 shadow-[0_4px_20px_rgba(14,165,233,0.28)] transition-all duration-200 cursor-pointer"
-        >
-          スタート
-        </button>
-
-        <button
-          id="resetBtn"
-          type="button"
-          class="py-2.5 sm:py-3 px-4 sm:px-5 rounded-2xl bg-white/[0.08] hover:bg-white/[0.15] active:scale-[0.98] text-slate-100/90 font-normal text-sm sm:text-base tracking-[0.12em] border border-white/15 transition-all duration-200 cursor-pointer"
-        >
-          リセット
-        </button>
+      <div id="mainButtonsRow">
+        <button id="toggleBtn" type="button">スタート</button>
+        <button id="resetBtn" type="button">リセット</button>
       </div>
     </section>
 
-    <!-- 下部：記録トラッカー（初期7枠／枠数0やミニ表示時は非表示） -->
-    <section
-      id="trackerSection"
-      aria-label="記録トラッカー"
-      class="w-full max-w-[350px] rounded-2xl bg-white/[0.05] border border-white/15 px-3.5 py-2.5 glass-panel"
-    >
-      <div class="flex items-center justify-end mb-2">
-        <button
-          id="resetTrackerBtn"
-          type="button"
-          class="font-ui text-[11px] text-slate-300/70 hover:text-white underline underline-offset-2 transition-colors cursor-pointer px-1"
-        >
-          記録クリア
-        </button>
+    <!-- 下部：記録トラッカー -->
+    <section id="trackerSection" aria-label="記録トラッカー" class="glass-panel">
+      <div class="tracker-top-row">
+        <button id="resetTrackerBtn" type="button" class="font-ui">記録クリア</button>
       </div>
-
-      <!-- 動的生成される記録バッジ一覧 -->
-      <div id="trackerGrid" class="grid grid-cols-4 gap-1.5"></div>
+      <div id="trackerGrid"></div>
     </section>
   </main>
 
   <!-- カスタマイズ設定モーダル -->
-  <div
-    id="settingsModal"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="settingsModalTitle"
-    class="font-ui fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4 transition-opacity"
-  >
-    <div
-      class="w-full max-w-md max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-slate-900/95 border border-white/20 text-slate-100 shadow-2xl overflow-hidden"
-    >
-      <!-- モーダルヘッダー -->
-      <div class="flex items-center justify-between px-5 py-4 border-b border-white/10">
-        <h2 id="settingsModalTitle" class="text-base font-medium tracking-wider text-white flex items-center gap-2">
-          <span>✦ 設定・カスタマイズ</span>
-        </h2>
-        <button
-          id="closeSettingsBtn"
-          type="button"
-          aria-label="閉じる"
-          class="p-2 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 transition-colors cursor-pointer"
-        >
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <div id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" class="font-ui">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settingsModalTitle" class="modal-title">✦ 設定・カスタマイズ</h2>
+        <button id="closeSettingsBtn" type="button" aria-label="閉じる">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
         </button>
       </div>
 
-      <!-- スクロール可能な設定コンテンツ -->
-      <div class="p-5 overflow-y-auto custom-scroll space-y-6">
-        
+      <div class="modal-body">
         <!-- 1. 時間の自由設定 -->
-        <section class="space-y-2.5">
-          <div class="flex items-center justify-between">
-            <label class="text-xs font-medium tracking-wider text-sky-200">1. 時間の自由設定（分・秒）</label>
-            <span id="settingDurationPreview" class="font-num text-xs text-slate-300">現在: 5分</span>
+        <section>
+          <div class="row-between">
+            <label class="section-label">1. 時間の自由設定（分・秒）</label>
+            <span id="settingDurationPreview" class="font-num" style="font-size:0.75rem;color:#cbd5e1;">現在: 5分</span>
           </div>
 
-          <div class="grid grid-cols-6 gap-1.5">
-            <button type="button" data-min="1" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">1分</button>
-            <button type="button" data-min="3" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">3分</button>
-            <button type="button" data-min="5" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">5分</button>
-            <button type="button" data-min="10" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">10分</button>
-            <button type="button" data-min="15" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">15分</button>
-            <button type="button" data-min="30" class="preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">30分</button>
+          <div class="grid-6">
+            <button type="button" data-min="1" class="preset-min-btn opt-btn font-num">1分</button>
+            <button type="button" data-min="3" class="preset-min-btn opt-btn font-num">3分</button>
+            <button type="button" data-min="5" class="preset-min-btn opt-btn font-num">5分</button>
+            <button type="button" data-min="10" class="preset-min-btn opt-btn font-num">10分</button>
+            <button type="button" data-min="15" class="preset-min-btn opt-btn font-num">15分</button>
+            <button type="button" data-min="30" class="preset-min-btn opt-btn font-num">30分</button>
           </div>
 
-          <div class="grid grid-cols-2 gap-2.5">
-            <!-- 分の自由調整 -->
-            <div class="flex flex-col gap-1.5 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10">
-              <span class="text-[11px] text-slate-300 text-center">分（0〜60）</span>
-              <div class="flex items-center justify-center gap-1.5">
-                <button
-                  id="decMinBtn"
-                  type="button"
-                  aria-label="1分減らす"
-                  class="w-8 h-9 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-base font-medium cursor-pointer"
-                >−</button>
-                <input
-                  id="customMinInput"
-                  type="number"
-                  min="0"
-                  max="60"
-                  value="5"
-                  class="font-num w-14 h-9 text-center rounded-xl bg-slate-800 border border-white/20 text-white text-sm focus:outline-none focus:border-sky-400"
-                />
-                <button
-                  id="incMinBtn"
-                  type="button"
-                  aria-label="1分増やす"
-                  class="w-8 h-9 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-base font-medium cursor-pointer"
-                >＋</button>
+          <div class="grid-2">
+            <div class="stepper-box">
+              <span class="stepper-caption">分（0〜60）</span>
+              <div class="stepper-controls">
+                <button id="decMinBtn" type="button" aria-label="1分減らす" class="step-btn">−</button>
+                <input id="customMinInput" type="number" min="0" max="60" value="5" class="step-input font-num" />
+                <button id="incMinBtn" type="button" aria-label="1分増やす" class="step-btn">＋</button>
               </div>
             </div>
 
-            <!-- 秒の自由調整 -->
-            <div class="flex flex-col gap-1.5 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10">
-              <span class="text-[11px] text-slate-300 text-center">秒（0〜59）</span>
-              <div class="flex items-center justify-center gap-1.5">
-                <button
-                  id="decSecBtn"
-                  type="button"
-                  aria-label="1秒減らす"
-                  class="w-8 h-9 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-base font-medium cursor-pointer"
-                >−</button>
-                <input
-                  id="customSecInput"
-                  type="number"
-                  min="0"
-                  max="59"
-                  value="0"
-                  class="font-num w-14 h-9 text-center rounded-xl bg-slate-800 border border-white/20 text-white text-sm focus:outline-none focus:border-sky-400"
-                />
-                <button
-                  id="incSecBtn"
-                  type="button"
-                  aria-label="1秒増やす"
-                  class="w-8 h-9 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-base font-medium cursor-pointer"
-                >＋</button>
+            <div class="stepper-box">
+              <span class="stepper-caption">秒（0〜59）</span>
+              <div class="stepper-controls">
+                <button id="decSecBtn" type="button" aria-label="1秒減らす" class="step-btn">−</button>
+                <input id="customSecInput" type="number" min="0" max="59" value="0" class="step-input font-num" />
+                <button id="incSecBtn" type="button" aria-label="1秒増やす" class="step-btn">＋</button>
               </div>
             </div>
           </div>
         </section>
 
         <!-- 2. 砂と背景の色・質感 -->
-        <section class="space-y-3">
-          <label class="block text-xs font-medium tracking-wider text-sky-200">2. 砂と背景の色・質感</label>
+        <section>
+          <label class="section-label">2. 砂と背景の色・質感</label>
 
-          <!-- 6種類のカラープリセット -->
-          <div class="grid grid-cols-3 gap-2">
-            <button type="button" data-color-preset="deepSea" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
-              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #38bdf8, #071630);"></span>
-              <span class="text-[11px] truncate">深海ブルー</span>
+          <div class="grid-3">
+            <button type="button" data-color-preset="deepSea" class="color-btn">
+              <span class="color-dot" style="background: linear-gradient(135deg, #38bdf8, #071630);"></span>
+              <span>深海ブルー</span>
             </button>
-            <button type="button" data-color-preset="moonAqua" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
-              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #2dd4bf, #092532);"></span>
-              <span class="text-[11px] truncate">月光アクア</span>
+            <button type="button" data-color-preset="moonAqua" class="color-btn">
+              <span class="color-dot" style="background: linear-gradient(135deg, #2dd4bf, #092532);"></span>
+              <span>月光アクア</span>
             </button>
-            <button type="button" data-color-preset="starIndigo" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
-              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #818cf8, #100c2e);"></span>
-              <span class="text-[11px] truncate">星空インディゴ</span>
+            <button type="button" data-color-preset="starIndigo" class="color-btn">
+              <span class="color-dot" style="background: linear-gradient(135deg, #818cf8, #100c2e);"></span>
+              <span>星空インディゴ</span>
             </button>
-            <button type="button" data-color-preset="forestEmerald" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
-              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #34d399, #06241b);"></span>
-              <span class="text-[11px] truncate">森林エメラルド</span>
+            <button type="button" data-color-preset="forestEmerald" class="color-btn">
+              <span class="color-dot" style="background: linear-gradient(135deg, #34d399, #06241b);"></span>
+              <span>森林エメラルド</span>
             </button>
-            <button type="button" data-color-preset="sakuraAmethyst" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
-              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #e879f9, #230c2b);"></span>
-              <span class="text-[11px] truncate">桜アメジスト</span>
+            <button type="button" data-color-preset="sakuraAmethyst" class="color-btn">
+              <span class="color-dot" style="background: linear-gradient(135deg, #e879f9, #230c2b);"></span>
+              <span>桜アメジスト</span>
             </button>
-            <button type="button" data-color-preset="goldenSunset" class="color-preset-btn flex items-center gap-2 p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer">
-              <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, #fbbf24, #261607);"></span>
-              <span class="text-[11px] truncate">黄金サンセット</span>
+            <button type="button" data-color-preset="goldenSunset" class="color-btn">
+              <span class="color-dot" style="background: linear-gradient(135deg, #fbbf24, #261607);"></span>
+              <span>黄金サンセット</span>
             </button>
           </div>
 
-          <!-- 自由カラーピッカー -->
-          <div class="grid grid-cols-2 gap-2.5">
-            <label class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10 cursor-pointer">
-              <span class="text-xs text-slate-200">砂の色（自由）</span>
-              <input id="sandColorPicker" type="color" value="#38bdf8" class="w-9 h-7 cursor-pointer" />
+          <div class="grid-2">
+            <label class="picker-label">
+              <span>砂の色（自由）</span>
+              <input id="sandColorPicker" type="color" value="#38bdf8" />
             </label>
-            <label class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10 cursor-pointer">
-              <span class="text-xs text-slate-200">背景色（自由）</span>
-              <input id="bgColorPicker" type="color" value="#071630" class="w-9 h-7 cursor-pointer" />
+            <label class="picker-label">
+              <span>背景色（自由）</span>
+              <input id="bgColorPicker" type="color" value="#071630" />
             </label>
           </div>
 
-          <!-- 砂の質感切替 -->
-          <div class="grid grid-cols-3 gap-2 pt-0.5">
-            <button
-              type="button"
-              data-texture="luminous"
-              class="texture-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 transition-all cursor-pointer"
-            >
-              <span class="text-base">✦</span>
-              <span class="text-[11px] font-medium">きらめく光の砂</span>
+          <div class="grid-3">
+            <button type="button" data-texture="luminous" class="texture-btn">
+              <span>✦</span>
+              <span style="font-size:0.6875rem;font-weight:500;">きらめく光の砂</span>
             </button>
-            <button
-              type="button"
-              data-texture="silky"
-              class="texture-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 transition-all cursor-pointer"
-            >
-              <span class="text-base">沙</span>
-              <span class="text-[11px] font-medium">さらさら細砂</span>
+            <button type="button" data-texture="silky" class="texture-btn">
+              <span>沙</span>
+              <span style="font-size:0.6875rem;font-weight:500;">さらさら細砂</span>
             </button>
-            <button
-              type="button"
-              data-texture="crystal"
-              class="texture-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 transition-all cursor-pointer"
-            >
-              <span class="text-base">❖</span>
-              <span class="text-[11px] font-medium">大粒クリスタル</span>
+            <button type="button" data-texture="crystal" class="texture-btn">
+              <span>❖</span>
+              <span style="font-size:0.6875rem;font-weight:500;">大粒クリスタル</span>
             </button>
           </div>
         </section>
 
         <!-- 3. 終了時の音色・音声 -->
-        <section class="space-y-3">
-          <div class="flex items-center justify-between">
-            <label class="text-xs font-medium tracking-wider text-sky-200">3. 終了時の音色・音声</label>
-            <button
-              id="testSoundBtn"
-              type="button"
-              class="flex items-center gap-1 px-3 py-1 rounded-full bg-sky-500/25 hover:bg-sky-500/40 active:scale-95 border border-sky-300/35 text-sky-100 text-[11px] transition-all cursor-pointer"
-            >
-              <span>♪ 試し聴き</span>
+        <section>
+          <div class="row-between">
+            <label class="section-label">3. 終了時の音色・音声</label>
+            <button id="testSoundBtn" type="button">♪ 試し聴き</button>
+          </div>
+
+          <div class="grid-2">
+            <button type="button" data-sound="crystalBowl" class="sound-btn">
+              <div style="font-size:0.75rem;font-weight:500;">クリスタルボウル</div>
+              <div class="sound-sub">528Hz基音の倍音ベル</div>
+            </button>
+
+            <button type="button" data-sound="windChime" class="sound-btn">
+              <div style="font-size:0.75rem;font-weight:500;">癒やしの風鈴・ベル</div>
+              <div class="sound-sub">澄んだ高音のきらめき</div>
+            </button>
+
+            <button type="button" data-sound="waterDrop" class="sound-btn">
+              <div style="font-size:0.75rem;font-weight:500;">水滴の波紋</div>
+              <div class="sound-sub">静かな雫のやさしい響き</div>
+            </button>
+
+            <button type="button" data-sound="silent" class="sound-btn">
+              <div style="font-size:0.75rem;font-weight:500;">無音（光のみ）</div>
+              <div class="sound-sub">音を出さず光で通知</div>
+            </button>
+
+            <button type="button" data-sound="customAudio" class="sound-btn">
+              <div style="font-size:0.75rem;font-weight:500;">🎙️ 自分の声・音楽</div>
+              <div class="sound-sub">録音・音声ファイル再生</div>
+            </button>
+
+            <button type="button" data-sound="tts" class="sound-btn">
+              <div style="font-size:0.75rem;font-weight:500;">🗣️ 音声読み上げ</div>
+              <div class="sound-sub">入力した言葉を読み上げ</div>
             </button>
           </div>
 
-          <!-- 6種類の終了音・音声モード -->
-          <div class="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              data-sound="crystalBowl"
-              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
-            >
-              <div class="text-xs font-medium text-white">クリスタルボウル</div>
-              <div class="text-[10px] text-slate-300/75 mt-0.5">528Hz基音の倍音ベル</div>
-            </button>
-
-            <button
-              type="button"
-              data-sound="windChime"
-              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
-            >
-              <div class="text-xs font-medium text-white">癒やしの風鈴・ベル</div>
-              <div class="text-[10px] text-slate-300/75 mt-0.5">澄んだ高音のきらめき</div>
-            </button>
-
-            <button
-              type="button"
-              data-sound="waterDrop"
-              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
-            >
-              <div class="text-xs font-medium text-white">水滴の波紋</div>
-              <div class="text-[10px] text-slate-300/75 mt-0.5">静かな雫のやさしい響き</div>
-            </button>
-
-            <button
-              type="button"
-              data-sound="silent"
-              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
-            >
-              <div class="text-xs font-medium text-white">無音（光のみ）</div>
-              <div class="text-[10px] text-slate-300/75 mt-0.5">音を出さず光で通知</div>
-            </button>
-
-            <button
-              type="button"
-              data-sound="customAudio"
-              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
-            >
-              <div class="text-xs font-medium text-white">🎙️ 自分の声・音楽</div>
-              <div class="text-[10px] text-slate-300/75 mt-0.5">録音・音声ファイル再生</div>
-            </button>
-
-            <button
-              type="button"
-              data-sound="tts"
-              class="sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer"
-            >
-              <div class="text-xs font-medium text-white">🗣️ 音声読み上げ</div>
-              <div class="text-[10px] text-slate-300/75 mt-0.5">入力した言葉を読み上げ</div>
-            </button>
-          </div>
-
-          <!-- 「自分の声・音楽（ファイル選択）」サブパネル -->
-          <div
-            id="customAudioPanel"
-            class="hidden p-3 rounded-2xl bg-white/[0.05] border border-sky-300/25 space-y-2"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <label
-                for="audioFileInput"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/30 hover:bg-sky-500/45 border border-sky-300/40 text-xs text-white cursor-pointer transition-all"
-              >
-                <span>📂 音声ファイルを選ぶ</span>
-              </label>
-              <button
-                id="clearAudioFileBtn"
-                type="button"
-                class="hidden text-[11px] text-slate-300/70 hover:text-white underline cursor-pointer"
-              >
-                解除
-              </button>
+          <div id="customAudioPanel" class="sub-panel hidden">
+            <div class="row-between">
+              <label for="audioFileInput" class="file-pick-btn">📂 音声ファイルを選ぶ</label>
+              <button id="clearAudioFileBtn" type="button" class="hidden">解除</button>
             </div>
-            <input
-              id="audioFileInput"
-              type="file"
-              accept="audio/*"
-              class="hidden"
-            />
-            <p id="audioFileStatus" class="text-[11px] text-slate-300 leading-relaxed">
-              スマホやPC内の録音データ（M4A・MP3・WAV等）を選択できます。約2.5MB以内は次回以降も自動保持されます。
-            </p>
+            <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
+            <p id="audioFileStatus">スマホやPC内の録音データ（M4A・MP3・WAV等）を選択できます。約2.5MB以内は次回以降も自動保持されます。</p>
           </div>
 
-          <!-- 「テキスト音声読み上げ（TTS）」サブパネル -->
-          <div
-            id="ttsPanel"
-            class="hidden p-3 rounded-2xl bg-white/[0.05] border border-sky-300/25 space-y-2"
-          >
-            <label for="ttsTextInput" class="block text-[11px] text-sky-200">
-              終了時に読み上げるメッセージ
-            </label>
-            <textarea
-              id="ttsTextInput"
-              rows="2"
-              maxlength="120"
-              placeholder="5分経ちました。ゆっくり深呼吸してください"
-              class="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-white/20 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-400 resize-none"
-            ></textarea>
-            <p class="text-[10px] text-slate-300/75">
-              ※日本語音声で落ち着いたトーンと速度で読み上げます。
-            </p>
+          <div id="ttsPanel" class="sub-panel hidden">
+            <label for="ttsTextInput" style="font-size:0.6875rem;color:#bae6fd;">終了時に読み上げるメッセージ</label>
+            <textarea id="ttsTextInput" rows="2" maxlength="120" placeholder="5分経ちました。ゆっくり深呼吸してください"></textarea>
           </div>
         </section>
 
         <!-- 4. 記録トラッカーの設定 -->
-        <section class="space-y-3">
-          <label class="block text-xs font-medium tracking-wider text-sky-200">4. 記録トラッカー</label>
+        <section>
+          <label class="section-label">4. 記録トラッカー</label>
 
-          <!-- 枠数の変更 -->
-          <div class="space-y-1.5">
-            <span class="text-[11px] text-slate-300">記録の枠数</span>
-            <div class="grid grid-cols-5 gap-1.5">
-              <button type="button" data-count="0" class="tracker-count-btn py-2 rounded-xl text-xs border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">なし</button>
-              <button type="button" data-count="3" class="tracker-count-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">3</button>
-              <button type="button" data-count="5" class="tracker-count-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">5</button>
-              <button type="button" data-count="7" class="tracker-count-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">7(1週)</button>
-              <button type="button" data-count="10" class="tracker-count-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer">10</button>
+          <div style="margin-top:0.375rem;">
+            <span style="font-size:0.6875rem;color:#cbd5e1;">記録の枠数</span>
+            <div class="grid-5">
+              <button type="button" data-count="0" class="tracker-count-btn opt-btn">なし</button>
+              <button type="button" data-count="3" class="tracker-count-btn opt-btn font-num">3</button>
+              <button type="button" data-count="5" class="tracker-count-btn opt-btn font-num">5</button>
+              <button type="button" data-count="7" class="tracker-count-btn opt-btn font-num">7(1週)</button>
+              <button type="button" data-count="10" class="tracker-count-btn opt-btn font-num">10</button>
             </div>
           </div>
 
-          <!-- 表記の切り替え（日数 / 回数） -->
-          <div class="space-y-1.5">
-            <span class="text-[11px] text-slate-300">表記スタイル</span>
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                data-label-mode="days"
-                class="tracker-label-btn py-2 px-3 rounded-xl text-xs border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer"
-              >
-                日数（1日目・2日目…）
-              </button>
-              <button
-                type="button"
-                data-label-mode="times"
-                class="tracker-label-btn py-2 px-3 rounded-xl text-xs border border-white/15 bg-white/5 hover:bg-white/15 transition-all cursor-pointer"
-              >
-                回数（1回目・2回目…）
-              </button>
+          <div style="margin-top:0.5rem;">
+            <span style="font-size:0.6875rem;color:#cbd5e1;">表記スタイル</span>
+            <div class="grid-2">
+              <button type="button" data-label-mode="days" class="tracker-label-btn opt-btn">日数（1日目・2日目…）</button>
+              <button type="button" data-label-mode="times" class="tracker-label-btn opt-btn">回数（1回目・2回目…）</button>
             </div>
           </div>
         </section>
 
-        <!-- アプリ化＆小窓のヒント案内 -->
-        <section class="p-3 rounded-2xl bg-white/[0.04] border border-white/10 text-[11px] leading-relaxed text-slate-300/85 space-y-1.5">
+        <section class="hint-box">
           <div>
-            <div class="font-medium text-sky-200 mb-0.5">📱 ホーム画面にアプリとして置く方法</div>
-            ブラウザのメニュー（⋮ や共有ボタン）から<strong>「ホーム画面に追加」</strong>を選ぶと、アイコンから全画面の専用アプリとして起動できます。
+            <div class="hint-title">📱 ホーム画面にアプリとして置く方法</div>
+            ブラウザのメニュー（⋮ や共有ボタン）から<strong>「ホーム画面に追加」</strong>を選ぶと、アイコンから専用アプリとして起動できます。
           </div>
           <div>
-            <div class="font-medium text-sky-200 mb-0.5">🪟 小窓表示の選び方</div>
+            <div class="hint-title">🪟 小窓表示の選び方</div>
             上部の<strong>「PiP小窓」</strong>を押すと、別のアプリを開いていても画面の隅に砂時計と残り時間が浮かびます（Androidはタスク一覧からのポップアップ表示も選べます）。
           </div>
         </section>
       </div>
 
-      <!-- モーダルフッター -->
-      <div class="px-5 py-3.5 border-t border-white/10 bg-slate-900/90 flex justify-end">
-        <button
-          id="doneSettingsBtn"
-          type="button"
-          class="w-full py-2.5 rounded-2xl bg-sky-500/85 hover:bg-sky-400 text-white text-sm font-medium tracking-wider transition-all cursor-pointer"
-        >
-          設定を完了して戻る
-        </button>
+      <div class="modal-footer">
+        <button id="doneSettingsBtn" type="button">設定を完了して戻る</button>
       </div>
     </div>
   </div>
 
   <script>
     /**
-     * 砂時計タイマー（カスタム・アプリ＆PiP対応版）
+     * 砂時計タイマー（バックグラウンドPiP維持・完全オフライン対応版）
      */
     (function initHourglassApp() {
       const STORAGE_KEY_SETTINGS = 'healing_hourglass_settings_v4';
@@ -676,6 +1147,11 @@
       let isCompleted = false;
       let lastFrameTime = null;
 
+      // PiPバックグラウンド維持用（setInterval + 極小音量ループ）
+      let pipKeepAliveTimer = null;
+      let silentKeepAliveOsc = null;
+      let silentKeepAliveGain = null;
+
       const fallingParticles = [];
       let spawnAccumulator = 0;
       const sandGrains = [];
@@ -688,7 +1164,7 @@
       let audioCtx = null;
       let wakeLockSentinel = null;
 
-      // DOM要素取得
+      // DOM要素
       const appBg = document.getElementById('appBg');
       const themeColorMeta = document.getElementById('themeColorMeta');
       const ambientCanvas = document.getElementById('ambientCanvas');
@@ -696,7 +1172,6 @@
       const canvas = document.getElementById('hourglassCanvas');
       const ctx = canvas ? canvas.getContext('2d') : null;
 
-      // PiP用要素
       const pipCanvas = document.getElementById('pipCanvas');
       const pipCtx = pipCanvas ? pipCanvas.getContext('2d') : null;
       const pipVideo = document.getElementById('pipVideo');
@@ -754,9 +1229,104 @@
       const trackerCountButtons = document.querySelectorAll('.tracker-count-btn');
       const trackerLabelButtons = document.querySelectorAll('.tracker-label-btn');
 
+      function ensureAudioContext() {
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return null;
+          if (!audioCtx) {
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+          return audioCtx;
+        } catch (e) {
+          return null;
+        }
+      }
+
       /**
-       * HEXカラーユーティリティ
+       * PiP中にバックグラウンド実行を維持するための極小音量ループ開始・停止
        */
+      function startSilentKeepAlive() {
+        try {
+          const ctxAudio = ensureAudioContext();
+          if (!ctxAudio) return;
+          if (silentKeepAliveOsc) return;
+
+          const osc = ctxAudio.createOscillator();
+          const gain = ctxAudio.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(120, ctxAudio.currentTime);
+          // 聞こえないレベルの極小ゲイン（完全無音に近い維持信号）
+          gain.gain.setValueAtTime(0.00001, ctxAudio.currentTime);
+          osc.connect(gain);
+          gain.connect(ctxAudio.destination);
+          osc.start(ctxAudio.currentTime);
+
+          silentKeepAliveOsc = osc;
+          silentKeepAliveGain = gain;
+        } catch (e) {}
+      }
+
+      function stopSilentKeepAlive() {
+        try {
+          if (silentKeepAliveOsc) {
+            silentKeepAliveOsc.stop();
+            silentKeepAliveOsc.disconnect();
+            silentKeepAliveOsc = null;
+          }
+          if (silentKeepAliveGain) {
+            silentKeepAliveGain.disconnect();
+            silentKeepAliveGain = null;
+          }
+        } catch (e) {}
+      }
+
+      function startPipIntervalLoop() {
+        stopPipIntervalLoop();
+        pipKeepAliveTimer = window.setInterval(() => {
+          if (!isPipActive) return;
+          const now = performance.now();
+          if (lastFrameTime === null) {
+            lastFrameTime = now;
+          }
+          const dtMs = Math.max(0, Math.min(250, now - lastFrameTime));
+          const dtSeconds = dtMs / 1000;
+          lastFrameTime = now;
+
+          if (isRunning && !isCompleted) {
+            remainingMs -= dtMs;
+            if (remainingMs <= 0) {
+              remainingMs = 0;
+              isRunning = false;
+              isCompleted = true;
+              releaseWakeLock();
+              syncTimerUI();
+              autoAdvanceTrackerSlot();
+              playHealingSound(settings.sound);
+            } else if (timeDisplay) {
+              const nextStr = formatTime(remainingMs);
+              if (timeDisplay.textContent !== nextStr) {
+                timeDisplay.textContent = nextStr;
+              }
+            }
+          }
+
+          const g = getHourglassGeometry();
+          updateFallingParticles(dtSeconds, g);
+          drawHourglass(now);
+          renderPipFrame();
+        }, 50);
+      }
+
+      function stopPipIntervalLoop() {
+        if (pipKeepAliveTimer !== null) {
+          clearInterval(pipKeepAliveTimer);
+          pipKeepAliveTimer = null;
+        }
+      }
+
       function hexToRgb(hex) {
         const clean = String(hex || '#38bdf8').replace('#', '');
         const full = clean.length === 3
@@ -791,9 +1361,6 @@
         return `rgba(${r}, ${g}, ${b}, ${alpha})`;
       }
 
-      /**
-       * PWA用のアプリアイコンとWeb App ManifestをインラインData URIで登録
-       */
       function setupPwaAssets() {
         try {
           const svgIcon = [
@@ -849,9 +1416,6 @@
         } catch (e) {}
       }
 
-      /**
-       * Screen Wake Lock APIによる画面スリープ防止
-       */
       async function requestWakeLock() {
         try {
           if (navigator && 'wakeLock' in navigator && !wakeLockSentinel) {
@@ -876,15 +1440,21 @@
 
       try {
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible' && isRunning) {
-            requestWakeLock();
+          if (document.visibilityState === 'visible') {
+            lastFrameTime = performance.now();
+            if (isRunning) {
+              requestWakeLock();
+            }
+            if (isPipActive) {
+              renderPipFrame();
+            }
+          } else if (isPipActive) {
+            // バックグラウンド移行時も即座に1フレーム描画しておく
+            renderPipFrame();
           }
         });
       } catch (e) {}
 
-      /**
-       * localStorageからの安全な読み込み
-       */
       function loadState() {
         try {
           const savedSettings = window.localStorage.getItem(STORAGE_KEY_SETTINGS);
@@ -961,9 +1531,6 @@
         } catch (e) {}
       }
 
-      /**
-       * 記録トラッカーの描画と操作
-       */
       function renderTrackerUI() {
         if (!trackerSection || !trackerGrid) return;
 
@@ -978,11 +1545,11 @@
         const unitSuffix = settings.trackerLabelMode === 'days' ? '日目' : '回目';
 
         if (count === 3) {
-          trackerGrid.className = 'grid grid-cols-3 gap-1.5';
+          trackerGrid.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))';
         } else if (count === 5 || count === 10) {
-          trackerGrid.className = 'grid grid-cols-5 gap-1.5';
+          trackerGrid.style.gridTemplateColumns = 'repeat(5, minmax(0, 1fr))';
         } else {
-          trackerGrid.className = 'grid grid-cols-4 gap-1.5';
+          trackerGrid.style.gridTemplateColumns = 'repeat(4, minmax(0, 1fr))';
         }
 
         trackerGrid.innerHTML = '';
@@ -992,11 +1559,11 @@
           btn.type = 'button';
           btn.setAttribute('aria-pressed', String(isChecked));
           btn.className = isChecked
-            ? 'font-ui py-1.5 px-1 rounded-xl text-[11px] font-medium bg-sky-400/25 border border-sky-300/60 text-white shadow-sm flex items-center justify-center gap-1 transition-all cursor-pointer'
-            : 'font-ui py-1.5 px-1 rounded-xl text-[11px] bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-slate-300/75 flex items-center justify-center gap-1 transition-all cursor-pointer';
+            ? 'tracker-slot-btn font-ui checked'
+            : 'tracker-slot-btn font-ui unchecked';
 
           const mark = isChecked ? '✦' : '○';
-          btn.innerHTML = `<span class="text-[10px] opacity-85">${mark}</span><span>${i + 1}${unitSuffix}</span>`;
+          btn.innerHTML = `<span style="font-size:0.625rem;opacity:0.85;">${mark}</span><span>${i + 1}${unitSuffix}</span>`;
           btn.addEventListener('click', () => {
             trackerItems[i] = !trackerItems[i];
             saveTracker();
@@ -1102,23 +1669,17 @@
 
           presetMinButtons.forEach((btn) => {
             const isMatch = settings.durationSeconds === 0 && Number(btn.dataset.min) === settings.durationMinutes;
-            btn.className = isMatch
-              ? 'preset-min-btn py-2 rounded-xl text-xs font-num border border-sky-300/60 bg-sky-400/25 text-white font-medium transition-all cursor-pointer'
-              : 'preset-min-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 text-slate-200 transition-all cursor-pointer';
+            btn.className = isMatch ? 'preset-min-btn opt-btn font-num active' : 'preset-min-btn opt-btn font-num';
           });
 
           textureButtons.forEach((btn) => {
             const isMatch = btn.dataset.texture === settings.texture;
-            btn.className = isMatch
-              ? 'texture-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-2xl border border-sky-300/65 bg-sky-400/25 text-white shadow-sm transition-all cursor-pointer'
-              : 'texture-btn flex flex-col items-center justify-center gap-1 p-2.5 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-300 transition-all cursor-pointer';
+            btn.className = isMatch ? 'texture-btn active' : 'texture-btn';
           });
 
           soundButtons.forEach((btn) => {
             const isMatch = btn.dataset.sound === settings.sound;
-            btn.className = isMatch
-              ? 'sound-btn p-2.5 rounded-xl border border-sky-300/65 bg-sky-400/25 text-left shadow-sm transition-all cursor-pointer'
-              : 'sound-btn p-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-left transition-all cursor-pointer';
+            btn.className = isMatch ? 'sound-btn active' : 'sound-btn';
           });
 
           if (customAudioPanel) {
@@ -1132,16 +1693,12 @@
 
           trackerCountButtons.forEach((btn) => {
             const isMatch = Number(btn.dataset.count) === settings.trackerCount;
-            btn.className = isMatch
-              ? 'tracker-count-btn py-2 rounded-xl text-xs font-num border border-sky-300/65 bg-sky-400/25 text-white font-medium transition-all cursor-pointer'
-              : 'tracker-count-btn py-2 rounded-xl text-xs font-num border border-white/15 bg-white/5 hover:bg-white/15 text-slate-200 transition-all cursor-pointer';
+            btn.className = isMatch ? 'tracker-count-btn opt-btn font-num active' : 'tracker-count-btn opt-btn font-num';
           });
 
           trackerLabelButtons.forEach((btn) => {
             const isMatch = btn.dataset.labelMode === settings.trackerLabelMode;
-            btn.className = isMatch
-              ? 'tracker-label-btn py-2 px-3 rounded-xl text-xs border border-sky-300/65 bg-sky-400/25 text-white font-medium transition-all cursor-pointer'
-              : 'tracker-label-btn py-2 px-3 rounded-xl text-xs border border-white/15 bg-white/5 hover:bg-white/15 text-slate-200 transition-all cursor-pointer';
+            btn.className = isMatch ? 'tracker-label-btn opt-btn active' : 'tracker-label-btn opt-btn';
           });
 
           renderTrackerUI();
@@ -1182,9 +1739,6 @@
         syncTimerUI();
       }
 
-      /**
-       * ミニ表示モードの切替
-       */
       function setMiniMode(enable) {
         isMiniMode = enable;
         if (isMiniMode) {
@@ -1192,41 +1746,27 @@
           trackerSection.classList.add('hidden');
           miniTopBar.classList.remove('hidden');
 
-          mainContainer.classList.remove('py-3', 'sm:py-5', 'px-4');
-          mainContainer.classList.add('py-2', 'px-2.5');
-
-          canvasWrapper.classList.remove('w-[230px]', 'sm:w-[260px]', 'h-[305px]', 'sm:h-[345px]');
-          canvasWrapper.classList.add('w-[170px]', 'h-[225px]');
-
-          timeDisplay.classList.remove('text-4xl', 'sm:text-5xl');
-          timeDisplay.classList.add('text-3xl');
+          mainContainer.classList.add('mini-pad');
+          canvasWrapper.classList.add('mini-size');
+          timeDisplay.classList.add('mini-time');
         } else {
           topHeader.classList.remove('hidden');
           miniTopBar.classList.add('hidden');
 
-          mainContainer.classList.remove('py-2', 'px-2.5');
-          mainContainer.classList.add('py-3', 'sm:py-5', 'px-4');
-
-          canvasWrapper.classList.remove('w-[170px]', 'h-[225px]');
-          canvasWrapper.classList.add('w-[230px]', 'sm:w-[260px]', 'h-[305px]', 'sm:h-[345px]');
-
-          timeDisplay.classList.remove('text-3xl');
-          timeDisplay.classList.add('text-4xl', 'sm:text-5xl');
+          mainContainer.classList.remove('mini-pad');
+          canvasWrapper.classList.remove('mini-size');
+          timeDisplay.classList.remove('mini-time');
 
           renderTrackerUI();
         }
         setTimeout(resizeCanvases, 30);
       }
 
-      /**
-       * PiP（ピクチャー・イン・ピクチャー）小窓フレームの合成描画
-       */
       function renderPipFrame() {
         if (!pipCtx || !pipCanvas || !canvas) return;
         const pw = pipCanvas.width;
         const ph = pipCanvas.height;
 
-        // 1. 背景グラデーション
         const bgCenter = mixWithWhite(settings.bgColor, 0.14);
         const bgDeep = adjustBrightness(settings.bgColor, 0.45);
         const grad = pipCtx.createRadialGradient(pw * 0.5, ph * 0.36, 10, pw * 0.5, ph * 0.42, pw * 0.85);
@@ -1236,14 +1776,12 @@
         pipCtx.fillStyle = grad;
         pipCtx.fillRect(0, 0, pw, ph);
 
-        // 2. 砂時計キャンバスを中央上部にコピー
         const hgW = 225;
         const hgH = 298;
         const hgX = (pw - hgW) * 0.5;
         const hgY = 16;
         pipCtx.drawImage(canvas, hgX, hgY, hgW, hgH);
 
-        // 3. 残り時間（MM:SS）を下部に大きく鮮明に描画
         const timeStr = formatTime(remainingMs);
         pipCtx.save();
         pipCtx.font = '300 46px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -1255,7 +1793,6 @@
         pipCtx.fillText(timeStr, pw * 0.5, 356);
         pipCtx.restore();
 
-        // 4. 状態インジケーター（一時停止中・完了時のさりげない表示）
         if (isCompleted || !isRunning) {
           pipCtx.save();
           pipCtx.font = '400 13px -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", sans-serif';
@@ -1268,40 +1805,46 @@
       }
 
       function syncPipButtonUI() {
-        const activeClass = 'font-ui flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-sky-500/35 border border-sky-300/65 text-white text-[11px] sm:text-xs transition-all duration-200 glass-panel cursor-pointer';
-        const normalClass = 'font-ui flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] active:scale-95 border border-white/15 text-slate-100/90 text-[11px] sm:text-xs transition-all duration-200 glass-panel cursor-pointer';
-
         if (pipToggleBtn) {
-          pipToggleBtn.className = isPipActive ? activeClass : normalClass;
+          pipToggleBtn.className = isPipActive ? 'pill-btn pip-active' : 'pill-btn';
         }
         if (pipBtnLabel) {
           pipBtnLabel.textContent = isPipActive ? '小窓中' : 'PiP小窓';
         }
       }
 
-      /**
-       * PiP小窓の開始・終了トグル（Android Chrome / iOS Safari 両対応）
-       */
+      function onPipExited() {
+        isPipActive = false;
+        stopPipIntervalLoop();
+        stopSilentKeepAlive();
+        syncPipButtonUI();
+      }
+
+      function onPipEntered() {
+        isPipActive = true;
+        lastFrameTime = performance.now();
+        startSilentKeepAlive();
+        startPipIntervalLoop();
+        renderPipFrame();
+        syncPipButtonUI();
+      }
+
       async function togglePictureInPicture() {
         if (!pipCanvas || !pipVideo) return;
 
-        // すでにPiP表示中なら解除
         try {
           if (document.pictureInPictureElement) {
             await document.exitPictureInPicture();
-            isPipActive = false;
-            syncPipButtonUI();
+            onPipExited();
             return;
           }
           if (pipVideo.webkitPresentationMode === 'picture-in-picture') {
             pipVideo.webkitSetPresentationMode('inline');
-            isPipActive = false;
-            syncPipButtonUI();
+            onPipExited();
             return;
           }
         } catch (e) {}
 
-        // PiP開始前に最新フレームを描画
         renderPipFrame();
 
         try {
@@ -1310,7 +1853,7 @@
               alert('このブラウザではPiP小窓に対応していません。ChromeまたはSafariでお試しください。');
               return;
             }
-            const stream = pipCanvas.captureStream(30);
+            const stream = pipCanvas.captureStream(20);
             pipVideo.srcObject = stream;
           }
 
@@ -1318,38 +1861,36 @@
 
           if (typeof pipVideo.requestPictureInPicture === 'function') {
             await pipVideo.requestPictureInPicture();
-            isPipActive = true;
-            syncPipButtonUI();
+            onPipEntered();
           } else if (typeof pipVideo.webkitSetPresentationMode === 'function') {
             pipVideo.webkitSetPresentationMode('picture-in-picture');
-            isPipActive = true;
-            syncPipButtonUI();
+            onPipEntered();
           } else {
             alert('この端末のブラウザではPiP小窓が制限されています。Androidの場合は「ミニ表示」＋ポップアップ表示をご利用ください。');
           }
         } catch (err) {
+          stopPipIntervalLoop();
+          stopSilentKeepAlive();
           alert('PiP小窓を開けませんでした。一度画面をタップしてから再度「PiP小窓」を押してみてください。');
         }
       }
 
-      // PiP終了イベントと小窓内の再生・一時停止ボタン連動
       if (pipVideo) {
-        pipVideo.addEventListener('leavepictureinpicture', () => {
-          isPipActive = false;
-          syncPipButtonUI();
-        });
+        pipVideo.addEventListener('leavepictureinpicture', onPipExited);
         pipVideo.addEventListener('webkitpresentationmodechanged', () => {
-          isPipActive = pipVideo.webkitPresentationMode === 'picture-in-picture';
-          syncPipButtonUI();
+          if (pipVideo.webkitPresentationMode === 'picture-in-picture') {
+            onPipEntered();
+          } else {
+            onPipExited();
+          }
         });
-        // PiP小窓側の「一時停止／再生」ボタン操作をタイマーに反映
         pipVideo.addEventListener('pause', () => {
           if (isPipActive && isRunning) {
             isRunning = false;
             lastFrameTime = null;
             releaseWakeLock();
             syncTimerUI();
-            // 映像ストリーム自体は止めないよう即座に再生維持
+            renderPipFrame();
             pipVideo.play().catch(() => {});
           }
         });
@@ -1427,17 +1968,10 @@
 
       function playSynthBell(type) {
         try {
-          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          if (!AudioContextClass) return;
+          const ctxAudio = ensureAudioContext();
+          if (!ctxAudio) return;
 
-          if (!audioCtx) {
-            audioCtx = new AudioContextClass();
-          }
-          if (audioCtx.state === 'suspended') {
-            audioCtx.resume().catch(() => {});
-          }
-
-          const now = audioCtx.currentTime;
+          const now = ctxAudio.currentTime;
 
           if (type === 'crystalBowl') {
             const partials = [
@@ -1448,15 +1982,15 @@
               { freq: 1056.0, delay: 1.35, duration: 4.0, peak: 0.07 }
             ];
             partials.forEach(({ freq, delay, duration, peak }) => {
-              const osc = audioCtx.createOscillator();
-              const gain = audioCtx.createGain();
+              const osc = ctxAudio.createOscillator();
+              const gain = ctxAudio.createGain();
               osc.type = 'sine';
               osc.frequency.setValueAtTime(freq, now + delay);
               gain.gain.setValueAtTime(0.0001, now + delay);
               gain.gain.linearRampToValueAtTime(peak, now + delay + 0.12);
               gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + duration);
               osc.connect(gain);
-              gain.connect(audioCtx.destination);
+              gain.connect(ctxAudio.destination);
               osc.start(now + delay);
               osc.stop(now + delay + duration + 0.1);
             });
@@ -1469,15 +2003,15 @@
               { freq: 2093.0, delay: 0.95, duration: 3.4, peak: 0.08 }
             ];
             notes.forEach(({ freq, delay, duration, peak }) => {
-              const osc = audioCtx.createOscillator();
-              const gain = audioCtx.createGain();
+              const osc = ctxAudio.createOscillator();
+              const gain = ctxAudio.createGain();
               osc.type = 'sine';
               osc.frequency.setValueAtTime(freq, now + delay);
               gain.gain.setValueAtTime(0.0001, now + delay);
               gain.gain.linearRampToValueAtTime(peak, now + delay + 0.03);
               gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + duration);
               osc.connect(gain);
-              gain.connect(audioCtx.destination);
+              gain.connect(ctxAudio.destination);
               osc.start(now + delay);
               osc.stop(now + delay + duration + 0.1);
             });
@@ -1488,8 +2022,8 @@
               { baseFreq: 660, endFreq: 1056, delay: 1.15, peak: 0.11 }
             ];
             drops.forEach(({ baseFreq, endFreq, delay, peak }) => {
-              const osc = audioCtx.createOscillator();
-              const gain = audioCtx.createGain();
+              const osc = ctxAudio.createOscillator();
+              const gain = ctxAudio.createGain();
               osc.type = 'sine';
               osc.frequency.setValueAtTime(baseFreq, now + delay);
               osc.frequency.exponentialRampToValueAtTime(endFreq, now + delay + 0.18);
@@ -1497,7 +2031,7 @@
               gain.gain.linearRampToValueAtTime(peak, now + delay + 0.02);
               gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + 1.4);
               osc.connect(gain);
-              gain.connect(audioCtx.destination);
+              gain.connect(ctxAudio.destination);
               osc.start(now + delay);
               osc.stop(now + delay + 1.5);
             });
@@ -1532,23 +2066,14 @@
       }
 
       function toggleTimer() {
-        try {
-          if (!audioCtx) {
-            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            if (AudioContextClass) {
-              audioCtx = new AudioContextClass();
-            }
-          }
-          if (audioCtx && audioCtx.state === 'suspended') {
-            audioCtx.resume().catch(() => {});
-          }
-        } catch (e) {}
+        ensureAudioContext();
 
         if (isRunning) {
           isRunning = false;
           lastFrameTime = null;
           releaseWakeLock();
           syncTimerUI();
+          if (isPipActive) renderPipFrame();
           return;
         }
 
@@ -1564,6 +2089,7 @@
         lastFrameTime = performance.now();
         requestWakeLock();
         syncTimerUI();
+        if (isPipActive) renderPipFrame();
       }
 
       function resetTimer() {
@@ -1577,6 +2103,7 @@
         releaseWakeLock();
         syncTimerUI();
         drawHourglass(performance.now());
+        if (isPipActive) renderPipFrame();
       }
 
       function resizeCanvases() {
@@ -2097,7 +2624,7 @@
         if (lastFrameTime === null) {
           lastFrameTime = now;
         }
-        const dtMs = Math.max(0, Math.min(100, now - lastFrameTime));
+        const dtMs = Math.max(0, Math.min(150, now - lastFrameTime));
         const dtSeconds = dtMs / 1000;
         lastFrameTime = now;
 
@@ -2133,18 +2660,15 @@
 
       function openSettingsModal() {
         if (!settingsModal) return;
-        settingsModal.classList.remove('hidden');
-        settingsModal.classList.add('flex');
+        settingsModal.classList.add('open');
       }
 
       function closeSettingsModal() {
         if (!settingsModal) return;
         stopOngoingAudio();
-        settingsModal.classList.add('hidden');
-        settingsModal.classList.remove('flex');
+        settingsModal.classList.remove('open');
       }
 
-      // イベント登録
       if (toggleBtn) toggleBtn.addEventListener('click', toggleTimer);
       if (resetBtn) resetBtn.addEventListener('click', resetTimer);
       if (hourglassSection) hourglassSection.addEventListener('click', toggleTimer);
